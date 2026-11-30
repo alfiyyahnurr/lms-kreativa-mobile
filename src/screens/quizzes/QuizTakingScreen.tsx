@@ -14,7 +14,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft } from 'lucide-react-native';
 import { FONTS, SHADOWS } from '../../constants/theme';
 import { Quiz, QuizQuestion } from '../../types';
-import { getQuizQuestions } from '../../data/mockData';
 import { api } from '../../services/api';
 
 interface QuizTakingScreenProps {
@@ -55,7 +54,7 @@ export const QuizTakingScreen: React.FC<QuizTakingScreenProps> = ({
   const bottomPadding = Math.max(insets.bottom, 16) + 115;
   const scrollRef = useRef<any>(null);
 
-  const [questions, setQuestions] = useState<QuizQuestion[]>(() => getQuizQuestions(quiz.id));
+  const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [quizTitle, setQuizTitle] = useState<string>(quiz.title);
   const [instructions, setInstructions] = useState<string | null>(null);
   const [timeLimitMins, setTimeLimitMins] = useState<number | null>(
@@ -270,28 +269,34 @@ export const QuizTakingScreen: React.FC<QuizTakingScreenProps> = ({
                 <ActivityIndicator size="small" color="#2563EB" />
                 <Text style={styles.introBody}>Loading quiz...</Text>
               </View>
-            ) : instructions?.trim() ? (
-              <Text style={styles.introBody}>{stripHtml(instructions)}</Text>
+            ) : questions.length === 0 ? (
+              <Text style={styles.introBody}>No questions available for this quiz.</Text>
             ) : (
-              <Text style={styles.introBody}>
-                Baca soal dengan saksama. Setelah mulai, waktu berjalan.
-              </Text>
+              <>
+                {instructions?.trim() ? (
+                  <Text style={styles.introBody}>{stripHtml(instructions)}</Text>
+                ) : (
+                  <Text style={styles.introBody}>
+                    Baca soal dengan saksama. Setelah mulai, waktu berjalan.
+                  </Text>
+                )}
+
+                {error && <Text style={styles.errorText}>{error}</Text>}
+
+                <TouchableOpacity
+                  style={[styles.startQuizBtn, status === 'loading' && styles.btnDisabled]}
+                  onPress={beginQuiz}
+                  disabled={status === 'loading'}
+                  activeOpacity={0.85}
+                >
+                  {status === 'loading' ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.startQuizBtnText}>Mulai kuis</Text>
+                  )}
+                </TouchableOpacity>
+              </>
             )}
-
-            {error && <Text style={styles.errorText}>{error}</Text>}
-
-            <TouchableOpacity
-              style={[styles.startQuizBtn, (status === 'loading' || loadingDetail) && styles.btnDisabled]}
-              onPress={beginQuiz}
-              disabled={status === 'loading' || loadingDetail}
-              activeOpacity={0.85}
-            >
-              {status === 'loading' ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <Text style={styles.startQuizBtnText}>Mulai kuis</Text>
-              )}
-            </TouchableOpacity>
           </View>
         </ScrollView>
       </View>

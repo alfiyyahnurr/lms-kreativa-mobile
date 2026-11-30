@@ -99,10 +99,27 @@ const PRE_POST_OPTIONS: { key: PrePostOption; label: string }[] = [
   { key: 'in_class_only', label: 'In-class only' },
 ];
 
-export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBack }) => {
-  const { coursesAcademicYearId, studentProfile } = useStudentData();
+export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course: initialCourse, onBack }) => {
+  const { studentProfile } = useStudentData();
+  const [course, setCourse] = useState<Course>(initialCourse);
   const [view, setView] = useViewPreference('course-detail');
   const isSelfPaced = course.course_format === 'self_paced';
+
+  useEffect(() => {
+    let mounted = true;
+    setCourse(initialCourse);
+    api.courses
+      .getCourse(initialCourse.id)
+      .then((detail) => {
+        if (mounted && detail) {
+          setCourse((prev) => ({ ...prev, ...detail }));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [initialCourse]);
 
   // Navigation states
   const [activeTab, setActiveTab] = useState<TabType>('overview');

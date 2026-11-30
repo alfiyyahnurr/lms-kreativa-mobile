@@ -1029,7 +1029,7 @@ export const api = {
   assignments: {
     // GET {{baseUrl}}/api/assignments
     list: async (): Promise<Assignment[]> => {
-      const raw = await requestApi<any[]>('/api/assignments', 'GET', undefined, [...ASSIGNMENTS_DATA]);
+      const raw = await requestApi<any[]>('/api/assignments', 'GET', undefined, []);
       if (!Array.isArray(raw)) return [];
       return raw.map((a: any) => {
         const dueDateFormatted = a.due_date
@@ -1072,23 +1072,11 @@ export const api = {
 
     // GET {{baseUrl}}/api/assignments/{{assignmentId}}
     getAssignment: async (assignmentId: number): Promise<AssignmentDetailResponse> => {
-      const fallbackFound = ASSIGNMENTS_DATA.find((a) => a.id === assignmentId) || ASSIGNMENTS_DATA[0];
       const res = await requestApi<any>(
         `/api/assignments/${assignmentId}`,
         'GET',
         undefined,
-        {
-          assignment: {
-            ...fallbackFound,
-            course_id: 1,
-            course_name: fallbackFound.course,
-            due_date: null,
-            submission_status: fallbackFound.status,
-            submission_score: fallbackFound.score !== '—' ? Number(fallbackFound.score) : null,
-          },
-          submission: null,
-          files: [],
-        }
+        null
       );
 
       const a = res?.assignment || res || {};
@@ -1174,13 +1162,12 @@ export const api = {
   quizzes: {
     // GET {{baseUrl}}/api/quizzes
     list: async (): Promise<Quiz[]> => {
-      return requestApi<Quiz[]>('/api/quizzes', 'GET', undefined, [...QUIZZES_DATA]);
+      return requestApi<Quiz[]>('/api/quizzes', 'GET', undefined, []);
     },
 
     // GET {{baseUrl}}/api/quizzes/{{quizId}}
     getQuiz: async (quizId: number): Promise<Quiz> => {
-      const found = QUIZZES_DATA.find((q) => q.id === quizId);
-      return requestApi<Quiz>(`/api/quizzes/${quizId}`, 'GET', undefined, found || QUIZZES_DATA[0]);
+      return requestApi<Quiz>(`/api/quizzes/${quizId}`, 'GET', undefined, null as any);
     },
 
     // GET {{baseUrl}}/api/quizzes/{{quizId}} (full detail + questions)
