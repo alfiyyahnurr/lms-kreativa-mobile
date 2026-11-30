@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
+import Svg, { Defs, LinearGradient as SvgLinearGradient, Stop, Rect } from 'react-native-svg';
 import { useStudentData } from '../../context/StudentDataContext';
 import { Course } from '../../types';
 import { FONTS, SHADOWS } from '../../constants/theme';
@@ -51,6 +52,15 @@ const SelfPacedCard: React.FC<SelfPacedCardProps> = ({ course, onPress }) => {
           />
         ) : (
           <View style={styles.thumbnailFallback}>
+            <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
+              <Defs>
+                <SvgLinearGradient id={`spGrad-${course.id}`} x1="0%" y1="0%" x2="100%" y2="100%">
+                  <Stop offset="0%" stopColor="#6366F1" />
+                  <Stop offset="100%" stopColor="#2563EB" />
+                </SvgLinearGradient>
+              </Defs>
+              <Rect width="100%" height="100%" fill={`url(#spGrad-${course.id})`} />
+            </Svg>
             <Text style={styles.thumbnailInitial}>{initial}</Text>
           </View>
         )}
@@ -61,7 +71,7 @@ const SelfPacedCard: React.FC<SelfPacedCardProps> = ({ course, onPress }) => {
 
       {/* Card Body */}
       <View style={styles.selfPacedBody}>
-        <Text style={styles.courseTitle} numberOfLines={2}>
+        <Text style={styles.selfPacedTitle} numberOfLines={2}>
           {course.name || course.subject_name}
         </Text>
         <Text style={styles.teacherText} numberOfLines={1}>
@@ -73,7 +83,7 @@ const SelfPacedCard: React.FC<SelfPacedCardProps> = ({ course, onPress }) => {
           <View style={styles.progressBarTrack}>
             <View style={[styles.progressBarFill, { width: `${pct}%` }]} />
           </View>
-          <Text style={styles.progressText}>{pct}% Complete</Text>
+          <Text style={styles.progressText}>{pct}%</Text>
         </View>
       </View>
     </TouchableOpacity>
@@ -133,6 +143,7 @@ export const CoursesScreen: React.FC = () => {
     courses,
     coursesAcademicYearId,
     studentProfile,
+    dashboardData,
     isCoursesLoading,
     fetchCourses,
     isLoading,
@@ -162,7 +173,7 @@ export const CoursesScreen: React.FC = () => {
       if (!isFetchingRef.current) {
         isFetchingRef.current = true;
         fetchCourses()
-          .catch(() => {})
+          .catch(() => { })
           .finally(() => {
             isFetchingRef.current = false;
           });
@@ -213,22 +224,34 @@ export const CoursesScreen: React.FC = () => {
 
   const courseColumns: TableColumn<Course>[] = [
     {
-      key: 'name',
-      header: 'Course',
-      width: 190,
-      render: (c) => (
-        <Text style={styles.tablePrimaryText} numberOfLines={2}>
-          {c.name || c.subject_name}
-        </Text>
-      ),
-    },
-    {
       key: 'code',
       header: 'Code',
-      width: 95,
+      width: 85,
+      render: (c) => {
+        const isSelfPacedNoCode = c.course_format === 'self_paced' && !c.subject_code;
+        return (
+          <View style={[styles.codeBadge, isSelfPacedNoCode && styles.spCodeBadge]}>
+            <Text style={[styles.codeBadgeText, isSelfPacedNoCode && styles.spCodeBadgeText]}>
+              {c.subject_code || c.code || (c.course_format === 'self_paced' ? 'SP' : 'CRS')}
+            </Text>
+          </View>
+        );
+      },
+    },
+    {
+      key: 'name',
+      header: 'Course Name',
+      width: 210,
       render: (c) => (
-        <View style={styles.codeBadge}>
-          <Text style={styles.codeBadgeText}>{c.subject_code || c.code || 'CRS'}</Text>
+        <View style={styles.tableNameWrap}>
+          <Text style={styles.tablePrimaryText} numberOfLines={2}>
+            {c.name || c.subject_name}
+          </Text>
+          {c.course_format === 'self_paced' && (
+            <View style={styles.tableSelfPacedPill}>
+              <Text style={styles.tableSelfPacedPillText}>Self-Paced</Text>
+            </View>
+          )}
         </View>
       ),
     },
@@ -243,16 +266,27 @@ export const CoursesScreen: React.FC = () => {
       ),
     },
     {
-      key: 'sessions',
-      header: 'Sessions',
-      width: 100,
-      render: (c) => (
-        <Text style={styles.tableSecondaryText}>
-          {c.course_format === 'self_paced'
-            ? `${Math.round(Number(c.completion_pct) || 0)}%`
-            : `${Number(c.session_count ?? c.sessions ?? 0)} sessions`}
-        </Text>
-      ),
+      key: 'progress',
+      header: 'Progress',
+      width: 130,
+      render: (c) => {
+        if (c.course_format === 'self_paced') {
+          const pct = Math.min(100, Math.max(0, Math.round(Number(c.completion_pct) || 0)));
+          return (
+            <View style={styles.tableProgressRow}>
+              <View style={styles.tableProgressTrack}>
+                <View style={[styles.tableProgressFill, { width: `${pct}%` }]} />
+              </View>
+              <Text style={styles.tableSecondaryText}>{pct}%</Text>
+            </View>
+          );
+        }
+        return (
+          <Text style={styles.tableSecondaryText}>
+            {Number(c.session_count ?? c.sessions ?? 0)} sessions
+          </Text>
+        );
+      },
     },
     {
       key: 'status',
@@ -265,6 +299,18 @@ export const CoursesScreen: React.FC = () => {
       ),
     },
   ];
+
+  const rawYearName =
+    studentProfile?.academicYearName ||
+    dashboardData?.studentProfile?.academicYearName ||
+    null;
+  const academicYearLabel = rawYearName
+    ? rawYearName.toLowerCase().startsWith('academic year')
+      ? rawYearName
+      : `Academic Year ${rawYearName}`
+    : coursesAcademicYearId != null
+      ? `Academic Year ${coursesAcademicYearId}`
+      : 'Academic Year';
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -299,13 +345,7 @@ export const CoursesScreen: React.FC = () => {
           <View style={styles.headerBox}>
             <View style={styles.headerTextWrap}>
               <Text style={styles.pageTitle}>My Courses</Text>
-              <Text style={styles.pageSubtitle}>
-                {coursesAcademicYearId != null
-                  ? `Academic Year ${coursesAcademicYearId}`
-                  : studentProfile?.academicYearName
-                    ? `Academic Year ${studentProfile.academicYearName}`
-                    : 'Academic Year'}
-              </Text>
+              <Text style={styles.pageSubtitle}>{academicYearLabel}</Text>
             </View>
             <ViewToggle view={view} onChange={setView} />
           </View>
@@ -417,7 +457,7 @@ const styles = StyleSheet.create({
   pageSubtitle: {
     fontFamily: FONTS.regular,
     fontSize: 14,
-    color: '#64748B',
+    color: '#475569',
     marginTop: 4,
   },
   contentSections: {
@@ -439,16 +479,20 @@ const styles = StyleSheet.create({
   },
   selfPacedCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    borderLeftWidth: 4,
+    borderLeftColor: '#2563EB',
+    padding: 16,
     overflow: 'hidden',
     ...SHADOWS.sm,
   },
   thumbnailContainer: {
     width: '100%',
-    height: 140,
+    height: 144,
     backgroundColor: '#4F46E5',
+    borderRadius: 6,
     position: 'relative',
     overflow: 'hidden',
   },
@@ -458,65 +502,76 @@ const styles = StyleSheet.create({
   },
   thumbnailFallback: {
     flex: 1,
-    backgroundColor: '#4338CA',
     alignItems: 'center',
     justifyContent: 'center',
   },
   thumbnailInitial: {
     fontFamily: FONTS.bold,
-    fontSize: 48,
-    fontWeight: '800',
+    fontSize: 36,
+    fontWeight: '700',
     color: '#FFFFFF',
-    opacity: 0.25,
+    opacity: 0.3,
   },
   selfPacedBadge: {
     position: 'absolute',
-    top: 10,
-    left: 10,
-    backgroundColor: '#EEF2FF',
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 3.5,
+    top: 8,
+    left: 8,
+    backgroundColor: '#E0E7FF',
+    borderRadius: 9999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
   },
   selfPacedBadgeText: {
     fontFamily: FONTS.semiBold,
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '600',
     color: '#4338CA',
   },
   selfPacedBody: {
-    padding: 16,
+    paddingTop: 14,
+  },
+  selfPacedTitle: {
+    fontFamily: FONTS.titleSemiBold,
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#0F172A',
+    lineHeight: 20,
+    marginBottom: 4,
   },
   progressContainer: {
-    marginTop: 10,
-    gap: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 4,
   },
   progressBarTrack: {
-    height: 7,
+    flex: 1,
+    height: 8,
     backgroundColor: '#E2E8F0',
-    borderRadius: 999,
+    borderRadius: 9999,
     overflow: 'hidden',
   },
   progressBarFill: {
     height: '100%',
-    backgroundColor: '#4F46E5',
-    borderRadius: 999,
+    backgroundColor: '#6366F1',
+    borderRadius: 9999,
   },
   progressText: {
     fontFamily: FONTS.semiBold,
     fontSize: 12,
     fontWeight: '600',
-    color: '#4338CA',
+    color: '#4F46E5',
+    minWidth: 36,
+    textAlign: 'right',
   },
   classCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#E2E8F0',
     borderLeftWidth: 4,
     borderLeftColor: '#2563EB',
-    paddingVertical: 18,
-    paddingHorizontal: 20,
+    padding: 20,
     ...SHADOWS.sm,
   },
   cardHovered: {
@@ -539,46 +594,86 @@ const styles = StyleSheet.create({
   },
   codeBadge: {
     backgroundColor: '#DBEAFE',
-    borderRadius: 999,
-    paddingHorizontal: 11,
-    paddingVertical: 3.5,
+    borderRadius: 9999,
+    paddingHorizontal: 10,
+    paddingVertical: 2,
   },
   codeBadgeText: {
-    fontFamily: FONTS.bold,
+    fontFamily: FONTS.medium,
     fontSize: 12,
-    fontWeight: '700',
-    color: '#2563EB',
+    fontWeight: '500',
+    color: '#1E40AF',
+  },
+  spCodeBadge: {
+    backgroundColor: '#F3E8FF',
+  },
+  spCodeBadgeText: {
+    color: '#6B21A8',
+  },
+  tableNameWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  tableSelfPacedPill: {
+    backgroundColor: '#EEF2FF',
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  tableSelfPacedPillText: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: '#4338CA',
+  },
+  tableProgressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  tableProgressTrack: {
+    width: 56,
+    height: 6,
+    backgroundColor: '#E2E8F0',
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  tableProgressFill: {
+    height: '100%',
+    backgroundColor: '#2563EB',
+    borderRadius: 999,
   },
   statusPill: {
     backgroundColor: '#DCFCE7',
-    borderRadius: 999,
-    paddingHorizontal: 11,
-    paddingVertical: 3.5,
+    borderRadius: 9999,
+    paddingHorizontal: 10,
+    paddingVertical: 2,
   },
   statusPillText: {
-    fontFamily: FONTS.semiBold,
+    fontFamily: FONTS.medium,
     fontSize: 12,
-    fontWeight: '600',
-    color: '#15803D',
+    fontWeight: '500',
+    color: '#166534',
   },
   courseTitle: {
-    fontFamily: FONTS.title,
-    fontSize: 16.5,
-    fontWeight: '700',
+    fontFamily: FONTS.titleSemiBold,
+    fontSize: 16,
+    fontWeight: '600',
     color: '#0F172A',
-    lineHeight: 23,
-    marginBottom: 6,
-    letterSpacing: -0.2,
+    lineHeight: 22,
+    marginBottom: 4,
   },
   teacherText: {
     fontFamily: FONTS.regular,
-    fontSize: 13.5,
-    color: '#64748B',
-    marginBottom: 10,
+    fontSize: 14,
+    color: '#475569',
+    marginBottom: 12,
   },
   sessionText: {
-    fontFamily: FONTS.medium,
-    fontSize: 12.5,
+    fontFamily: FONTS.regular,
+    fontSize: 12,
     color: '#94A3B8',
   },
 });

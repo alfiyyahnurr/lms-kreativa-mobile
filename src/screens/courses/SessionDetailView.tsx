@@ -9,7 +9,7 @@ import {
   Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { ArrowLeft, BookOpen, Download, ExternalLink, FileText, Image as ImageIcon, Link2, Video } from 'lucide-react-native';
 import { CourseSessionDetail, SessionMaterialItem } from '../../types';
 import { FONTS, SHADOWS } from '../../constants/theme';
 import { API_BASE_URL } from '../../services/api';
@@ -45,20 +45,20 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({ session, o
     session.sessionMaterials && session.sessionMaterials.length > 0
       ? session.sessionMaterials
       : (session.materials || []).map((m, idx) => ({
-          id: idx,
-          title: typeof m === 'string' ? m : (m as any).title || 'Material',
-          file_path: null,
-          filePath: null,
-          file_url: null,
-          fileUrl: null,
-          fileName: null,
-          file_name: null,
-          externalUrl: null,
-          external_url: null,
-          materialType: 'document',
-          material_type: 'document',
-          file_size: null,
-        }));
+        id: idx,
+        title: typeof m === 'string' ? m : (m as any).title || 'Material',
+        file_path: null,
+        filePath: null,
+        file_url: null,
+        fileUrl: null,
+        fileName: null,
+        file_name: null,
+        externalUrl: null,
+        external_url: null,
+        materialType: 'document',
+        material_type: 'document',
+        file_size: null,
+      }));
 
   return (
     <View style={styles.container}>
@@ -74,7 +74,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({ session, o
           activeOpacity={0.7}
           accessibilityLabel="Back to Course"
         >
-          <Ionicons name="arrow-back" size={16} color="#475569" />
+          <ArrowLeft size={16} color="#475569" />
           <Text style={styles.backButtonText}>Back to Course</Text>
         </TouchableOpacity>
 
@@ -84,14 +84,15 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({ session, o
             <Text style={styles.pageTitle} numberOfLines={2}>
               {session.title}
             </Text>
-            <View style={styles.statusBadge}>
-              <Text style={styles.statusBadgeText}>{session.status}</Text>
+            <View style={[styles.statusBadge, session.status === 'completed' && styles.statusBadgeCompleted]}>
+              <Text style={[styles.statusBadgeText, session.status === 'completed' && styles.statusBadgeTextCompleted]}>
+                {session.status}
+              </Text>
             </View>
           </View>
 
-          {/* Subtitle matching Screenshot 3 */}
           <Text style={styles.subtitle}>
-            {session.courseName} — {session.classCode} {session.academicYear} • Session {session.sessionNumber}
+            {session.courseName || ''} • Session {session.sessionNumber || ''}
           </Text>
         </View>
 
@@ -119,7 +120,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({ session, o
                 }
                 activeOpacity={0.7}
               >
-                <Ionicons name="download-outline" size={14} color="#B45309" style={{ marginRight: 4 }} />
+                <Download size={14} color="#B45309" style={{ marginRight: 4 }} />
                 <Text style={styles.resourceLinkText}>
                   {session.pre_learning_file_name ? `Download ${session.pre_learning_file_name} ↓` : 'Open resource →'}
                 </Text>
@@ -143,6 +144,24 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({ session, o
             {session.inClassContent || session.description || 'No in-class content provided.'}
           </Text>
         </View>
+
+        {/* Flipbook Card (matching Web) */}
+        {Boolean((session as any).flipbook_pdf_path && (session as any).flipbook_convert_status === 'ready') && (
+          <View style={styles.neutralCard}>
+            <View style={styles.flipbookHeader}>
+              <BookOpen size={16} color="#7C3AED" />
+              <Text style={styles.neutralCardTitle}>Flipbook</Text>
+            </View>
+            <TouchableOpacity
+              style={styles.flipbookOpenBtn}
+              onPress={() => handleOpenUrl((session as any).flipbook_pdf_path, 'Flipbook')}
+              activeOpacity={0.75}
+            >
+              <ExternalLink size={14} color="#7C3AED" />
+              <Text style={styles.flipbookOpenBtnText}>Open Flipbook PDF →</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* 6. Card 4: Materials (Interactive Web-Style Download/Open) */}
         <View style={styles.neutralCard}>
@@ -173,11 +192,15 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({ session, o
                     activeOpacity={0.7}
                   >
                     <View style={styles.materialIconCircle}>
-                      <Ionicons
-                        name={isLink ? 'link-outline' : 'document-text-outline'}
-                        size={18}
-                        color="#2563EB"
-                      />
+                      {item.material_type === 'video' ? (
+                        <Video size={18} color="#7C3AED" />
+                      ) : item.material_type === 'image' ? (
+                        <ImageIcon size={18} color="#16A34A" />
+                      ) : isLink ? (
+                        <Link2 size={18} color="#0D9488" />
+                      ) : (
+                        <FileText size={18} color="#2563EB" />
+                      )}
                     </View>
 
                     <View style={styles.materialInfoWrap}>
@@ -194,12 +217,11 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({ session, o
                     </View>
 
                     <View style={styles.downloadPill}>
-                      <Ionicons
-                        name={isLink ? 'open-outline' : 'download-outline'}
-                        size={13}
-                        color="#2563EB"
-                        style={{ marginRight: 3 }}
-                      />
+                      {isLink ? (
+                        <ExternalLink size={13} color="#2563EB" style={{ marginRight: 3 }} />
+                      ) : (
+                        <Download size={13} color="#2563EB" style={{ marginRight: 3 }} />
+                      )}
                       <Text style={styles.downloadPillText}>
                         {isLink ? 'Open' : 'Download'}
                       </Text>
@@ -235,7 +257,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({ session, o
                 }
                 activeOpacity={0.7}
               >
-                <Ionicons name="download-outline" size={14} color="#166534" style={{ marginRight: 4 }} />
+                <Download size={14} color="#166534" style={{ marginRight: 4 }} />
                 <Text style={styles.afterClassResourceLinkText}>
                   {session.post_learning_file_name ? `Download ${session.post_learning_file_name} ↓` : 'Open resource →'}
                 </Text>
@@ -274,32 +296,31 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({ session, o
           </View>
 
           {/* Independent Study Pills */}
-          <View style={styles.infoField}>
-            <Text style={styles.infoFieldLabel}>Independent study</Text>
-            <View style={styles.pillsRow}>
-              {(session.sessionInfo?.independentStudy || []).map((pill, idx) => {
-                const isPre = pill.toLowerCase().includes('pre');
-                return (
-                  <View
-                    key={idx}
-                    style={[
-                      styles.studyPill,
-                      isPre ? styles.studyPillPre : styles.studyPillPost,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.studyPillText,
-                        isPre ? styles.studyPillTextPre : styles.studyPillTextPost,
-                      ]}
-                    >
-                      {pill}
-                    </Text>
+          {Boolean(
+            session.beforeClass?.prompt ||
+              session.hasPreLearning ||
+              session.pre_learning_enabled ||
+              session.afterClass?.prompt ||
+              session.hasPostLearning ||
+              session.post_learning_enabled ||
+              (session.sessionInfo?.independentStudy && session.sessionInfo.independentStudy.length > 0)
+          ) && (
+            <View style={styles.infoField}>
+              <Text style={styles.infoFieldLabel}>Independent study</Text>
+              <View style={styles.pillsRow}>
+                {(session.beforeClass?.prompt || session.hasPreLearning || session.pre_learning_enabled) && (
+                  <View style={[styles.studyPill, styles.studyPillPre]}>
+                    <Text style={[styles.studyPillText, styles.studyPillTextPre]}>Pre-Learning</Text>
                   </View>
-                );
-              })}
+                )}
+                {(session.afterClass?.prompt || session.hasPostLearning || session.post_learning_enabled) && (
+                  <View style={[styles.studyPill, styles.studyPillPost]}>
+                    <Text style={[styles.studyPillText, styles.studyPillTextPost]}>Post-Learning</Text>
+                  </View>
+                )}
+              </View>
             </View>
-          </View>
+          )}
         </View>
       </ScrollView>
     </View>
@@ -310,6 +331,33 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#F8FAFC',
+  },
+  statusBadgeCompleted: {
+    backgroundColor: '#DCFCE7',
+  },
+  statusBadgeTextCompleted: {
+    color: '#166534',
+  },
+  flipbookHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 8,
+  },
+  flipbookOpenBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    backgroundColor: '#F3E8FF',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  flipbookOpenBtnText: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 13,
+    color: '#7C3AED',
   },
   scroll: {
     flex: 1,

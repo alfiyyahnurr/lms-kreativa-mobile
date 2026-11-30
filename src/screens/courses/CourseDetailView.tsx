@@ -12,7 +12,22 @@ import {
   ActivityIndicator,
   Linking,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import {
+  ArrowLeft,
+  ChevronDown,
+  ChevronUp,
+  ChevronRight,
+  Filter,
+  Calendar,
+  Download,
+  CheckCircle2,
+  Circle,
+  Video,
+  FileText,
+  HelpCircle,
+  ClipboardList,
+  Pin,
+} from 'lucide-react-native';
 import { COLORS, RADIUS, SPACING, SHADOWS, FONTS } from '../../constants/theme';
 import {
   Course,
@@ -33,6 +48,9 @@ import { useStudentData } from '../../context/StudentDataContext';
 import AssignmentDetailView from '../assignments/AssignmentDetailView';
 import SessionDetailView from './SessionDetailView';
 import LearnItemView from './LearnItemView';
+import ForumDetailView from './ForumDetailView';
+import QuizTakingScreen from '../quizzes/QuizTakingScreen';
+import QuizReviewView from '../quizzes/QuizReviewView';
 import CalendarDatePickerModal from '../../components/modals/CalendarDatePickerModal';
 import ViewToggle from '../../components/common/ViewToggle';
 import DataTable, { TableColumn } from '../../components/common/DataTable';
@@ -44,8 +62,34 @@ interface CourseDetailViewProps {
 }
 
 type TabType = 'overview' | 'sessions' | 'assignments' | 'quizzes' | 'grade' | 'forums';
-type SelfPacedPane = 'lessons' | 'assignments' | 'quizzes';
+type SelfPacedPane = 'lessons' | 'assignments' | 'quizzes' | 'gradebook';
 export type PrePostOption = 'any' | 'has_pre' | 'has_post' | 'has_pre_or_post' | 'in_class_only';
+
+function formatQuizDuration(q: any): string {
+  if (q?.attempt_duration_secs != null) {
+    const total = Number(q.attempt_duration_secs);
+    if (!Number.isNaN(total)) {
+      return `${Math.floor(total / 60)}m ${total % 60}s`;
+    }
+  }
+  if (q?.time_limit_mins) {
+    return `${q.time_limit_mins} min`;
+  }
+  return q?.duration || '—';
+}
+
+function getQuizStatusMeta(status?: string | null): { label: string; bg: string; text: string } {
+  if (status === 'completed') {
+    return { label: 'selesai', bg: '#DCFCE7', text: '#15803D' };
+  }
+  if (status === 'in_progress') {
+    return { label: 'sedang dikerjakan', bg: '#DBEAFE', text: '#1D4ED8' };
+  }
+  if (status === 'pending_grade') {
+    return { label: 'menunggu nilai', bg: '#DBEAFE', text: '#1D4ED8' };
+  }
+  return { label: status || 'not started', bg: '#F1F5F9', text: '#475569' };
+}
 
 const PRE_POST_OPTIONS: { key: PrePostOption; label: string }[] = [
   { key: 'any', label: 'Any' },
@@ -66,6 +110,8 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
   const [selectedAssignment, setSelectedAssignment] = useState<Assignment | null>(null);
   const [selectedSession, setSelectedSession] = useState<CourseSessionDetail | null>(null);
   const [selectedLearnItem, setSelectedLearnItem] = useState<SelfPacedItem | null>(null);
+  const [selectedForum, setSelectedForum] = useState<CourseForum | null>(null);
+  const [selectedQuiz, setSelectedQuiz] = useState<Quiz | null>(null);
 
   // Self-Paced dynamic content state
   const [contentData, setContentData] = useState<CourseContentResponse | null>(null);
@@ -244,6 +290,7 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
       loadSelfPacedContent();
       loadAssignments();
       loadQuizzes();
+      loadScores();
     } else {
       loadSessions();
       loadAssignments();
@@ -360,10 +407,7 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
       ...session,
       courseName: course.name || course.subject_name || 'Course',
       classCode: course.class_name || course.class || 'Class',
-      academicYear:
-        coursesAcademicYearId != null
-          ? `Academic Year ${coursesAcademicYearId}`
-          : studentProfile?.academicYearName || '',
+      academicYear: studentProfile?.academicYearName || '',
       beforeClass: {
         activityType: session.pre_learning_type || (preEnabled ? 'Pre-Learning' : 'None'),
         duration: session.pre_learning_minutes ? `${session.pre_learning_minutes} mins` : (preEnabled ? '15 mins' : '—'),
@@ -394,8 +438,40 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
         courseTitle={course.name || course.subject_name || 'Course'}
         initialItem={selectedLearnItem}
         contentData={contentData}
-        onBack={() => setSelectedLearnItem(null)}
+        onBack={() => {
+          setSelectedLearnItem(null);
+          loadSelfPacedContent();
+        }}
         onItemUpdated={(updated) => setContentData(updated)}
+        onOpenQuiz={(quizId, title) => {
+          const found = liveQuizzes.find((q) => q.id === quizId);
+          setSelectedLearnItem(null);
+          setSelectedQuiz(
+            found || {
+              id: quizId,
+              title: title || 'Quiz',
+              course: course.name || 'Course',
+              duration: '—',
+              questions: 0,
+              score: '-',
+              status: 'not started',
+            }
+          );
+        }}
+        onOpenAssignment={(assignmentId, title) => {
+          const found = liveAssignments.find((a) => a.id === assignmentId);
+          setSelectedLearnItem(null);
+          setSelectedAssignment(
+            found || {
+              id: assignmentId,
+              course: course.name || 'Course',
+              title: title || 'Assignment',
+              dueDate: 'No due date',
+              score: '—',
+              status: 'pending',
+            }
+          );
+        }}
       />
     );
   }
@@ -404,8 +480,79 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
     return (
       <AssignmentDetailView
         assignment={selectedAssignment}
-        onBack={() => setSelectedAssignment(null)}
+        onBack={() => {
+          setSelectedAssignment(null);
+          loadAssignments();
+          loadScores();
+          if (isSelfPaced) loadSelfPacedContent();
+        }}
+        onSubmitSuccess={() => {
+          loadAssignments();
+          loadScores();
+          if (isSelfPaced) loadSelfPacedContent();
+        }}
         backLabel="Back to Course"
+      />
+    );
+  }
+
+  if (selectedQuiz) {
+    const isQuizReview =
+      selectedQuiz.attempt_status === 'completed' ||
+      selectedQuiz.attempt_status === 'pending_grade';
+    if (isQuizReview) {
+      return (
+        <QuizReviewView
+          quiz={selectedQuiz}
+          onBack={() => {
+            setSelectedQuiz(null);
+            loadQuizzes();
+            loadScores();
+            if (isSelfPaced) loadSelfPacedContent();
+          }}
+          backLabel="Back to Course"
+        />
+      );
+    }
+    return (
+      <QuizTakingScreen
+        quiz={selectedQuiz}
+        backLabel="Back to Course"
+        onBack={() => {
+          setSelectedQuiz(null);
+          loadQuizzes();
+          loadScores();
+          if (isSelfPaced) loadSelfPacedContent();
+        }}
+        onComplete={(_score, submittedAttemptId) => {
+          loadQuizzes();
+          loadScores();
+          if (isSelfPaced) loadSelfPacedContent();
+          if (submittedAttemptId) {
+            setSelectedQuiz((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    attempt_id: submittedAttemptId,
+                    attempt_status: 'completed',
+                    status: 'completed',
+                  }
+                : null
+            );
+          }
+        }}
+      />
+    );
+  }
+
+  if (selectedForum) {
+    return (
+      <ForumDetailView
+        forum={selectedForum}
+        onBack={() => {
+          setSelectedForum(null);
+          loadForums();
+        }}
       />
     );
   }
@@ -430,11 +577,18 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
     const totalItems = contentData?.total_items || 0;
     const completedItems = contentData?.completed_items || 0;
     const remainingItems = Math.max(0, totalItems - completedItems);
-    const completionPct = contentData?.completion_percentage ?? course.completion_pct ?? 0;
+    const completionPct =
+      contentData?.completion_pct ??
+      contentData?.completion_percentage ??
+      course.completion_pct ??
+      0;
+
+    const isItemDone = (it: SelfPacedItem) =>
+      it.progress_status === 'completed' || Boolean(it.is_completed);
 
     // Find first incomplete unlocked item or first item
     const allItems = sections.flatMap((s) => s.items);
-    const startItem = allItems.find((i) => !i.is_completed && !i.is_locked) || allItems[0];
+    const startItem = allItems.find((i) => !isItemDone(i) && !i.is_locked) || allItems[0];
 
     const toggleSection = (id: number) => {
       setExpandedSections((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -454,22 +608,19 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
             onPress={handleBack}
             activeOpacity={0.7}
           >
-            <Ionicons name="arrow-back" size={17} color="#475569" />
+            <ArrowLeft size={16} color="#475569" />
             <Text style={styles.backButtonText}>Back to Courses</Text>
           </TouchableOpacity>
 
           {/* Self-Paced Banner */}
           <View style={styles.headerBlock}>
-            <View style={styles.headerTitleRow}>
-              <Text style={styles.courseTitle}>{course.name || course.subject_name}</Text>
-              <View style={styles.selfPacedPill}>
-                <Text style={styles.selfPacedPillText}>Self-Paced</Text>
-              </View>
-            </View>
-
-            <Text style={styles.courseSubtitle}>
-              {course.teacher_name || course.teacher || 'No teacher assigned'}
+            <Text style={styles.selfPacedHeaderTitle}>
+              {course.name || course.subject_name}
             </Text>
+
+            {Boolean(course.description) && (
+              <Text style={styles.courseSubtitle}>{course.description}</Text>
+            )}
 
             {/* Progress Bar & Start Learning Button */}
             <View style={styles.selfPacedActionBar}>
@@ -489,7 +640,7 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
                   <Text style={styles.startLearningBtnText}>
                     {completionPct > 0 ? 'Continue Learning' : 'Start Learning'}
                   </Text>
-                  <Ionicons name="arrow-forward" size={15} color="#FFFFFF" />
+                  <ChevronRight size={15} color="#FFFFFF" />
                 </TouchableOpacity>
               )}
             </View>
@@ -536,6 +687,15 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
                   Quizzes ({liveQuizzes.length})
                 </Text>
               </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.tabButton, selfPacedPane === 'gradebook' && styles.tabButtonActive]}
+                onPress={() => setSelfPacedPane('gradebook')}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.tabButtonText, selfPacedPane === 'gradebook' && styles.tabButtonTextActive]}>
+                  Gradebook
+                </Text>
+              </TouchableOpacity>
             </ScrollView>
           </View>
 
@@ -554,7 +714,7 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
               ) : (
                 sections.map((section, secIdx) => {
                   const isExpanded = Boolean(expandedSections[section.id]);
-                  const completedInSection = section.items.filter((i) => i.is_completed).length;
+                  const completedInSection = section.items.filter(isItemDone).length;
 
                   return (
                     <View key={section.id} style={styles.sectionAccordion}>
@@ -571,18 +731,18 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
                           <Text style={styles.sectionCounter}>
                             {completedInSection}/{section.items.length}
                           </Text>
-                          <Ionicons
-                            name={isExpanded ? 'chevron-up' : 'chevron-down'}
-                            size={16}
-                            color="#64748B"
-                          />
+                          {isExpanded ? (
+                            <ChevronUp size={16} color="#64748B" />
+                          ) : (
+                            <ChevronDown size={16} color="#64748B" />
+                          )}
                         </View>
                       </TouchableOpacity>
 
                       {isExpanded && (
                         <View style={styles.sectionItemsList}>
                           {section.items.map((item) => {
-                            const isItemCompleted = Boolean(item.is_completed);
+                            const isItemCompleted = isItemDone(item);
                             const isLocked = Boolean(item.is_locked);
 
                             return (
@@ -600,11 +760,11 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
                               >
                                 <View style={styles.itemIconCircle}>
                                   {isLocked ? (
-                                    <Ionicons name="lock-closed" size={16} color="#94A3B8" />
+                                    <Circle size={18} color="#CBD5E1" />
                                   ) : isItemCompleted ? (
-                                    <Ionicons name="checkmark-circle" size={18} color="#22C55E" />
+                                    <CheckCircle2 size={18} color="#22C55E" />
                                   ) : (
-                                    <Ionicons name="ellipse-outline" size={18} color="#CBD5E1" />
+                                    <Circle size={18} color="#CBD5E1" />
                                   )}
                                 </View>
 
@@ -620,22 +780,34 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
                                   </Text>
                                   <View style={styles.itemMetaRow}>
                                     {item.item_type === 'video' && (
-                                      <Text style={styles.itemMetaText}>🎥 Video</Text>
+                                      <View style={styles.itemMetaInline}>
+                                        <Video size={11} color="#94A3B8" />
+                                        <Text style={styles.itemMetaText}>Video</Text>
+                                      </View>
                                     )}
                                     {item.item_type === 'material' && (
-                                      <Text style={styles.itemMetaText}>📄 Reading</Text>
+                                      <View style={styles.itemMetaInline}>
+                                        <FileText size={11} color="#94A3B8" />
+                                        <Text style={styles.itemMetaText}>Reading</Text>
+                                      </View>
                                     )}
                                     {item.item_type === 'quiz' && (
-                                      <Text style={styles.itemMetaText}>❓ Quiz</Text>
+                                      <View style={styles.itemMetaInline}>
+                                        <HelpCircle size={11} color="#94A3B8" />
+                                        <Text style={styles.itemMetaText}>Quiz</Text>
+                                      </View>
                                     )}
                                     {item.item_type === 'assignment' && (
-                                      <Text style={styles.itemMetaText}>📋 Assignment</Text>
+                                      <View style={styles.itemMetaInline}>
+                                        <ClipboardList size={11} color="#94A3B8" />
+                                        <Text style={styles.itemMetaText}>Assignment</Text>
+                                      </View>
                                     )}
                                   </View>
                                 </View>
 
                                 {!isLocked && (
-                                  <Ionicons name="chevron-forward" size={16} color="#CBD5E1" />
+                                  <ChevronRight size={16} color="#CBD5E1" />
                                 )}
                               </TouchableOpacity>
                             );
@@ -660,31 +832,35 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
                 liveAssignments.map((a) => (
                   <TouchableOpacity
                     key={a.id}
-                    style={styles.assignmentCard}
+                    style={[styles.assignmentCard, styles.spItemCardRow]}
                     onPress={() => setSelectedAssignment(a)}
                     activeOpacity={0.75}
                   >
-                    <View style={styles.assignmentTopRow}>
+                    <ClipboardList size={18} color="#2563EB" />
+                    <View style={styles.spItemCardBody}>
                       <Text style={styles.assignmentTitle} numberOfLines={2}>
                         {a.title}
                       </Text>
-                      <View
+                      <Text style={styles.assignmentDueDate}>Due: {a.dueDate || 'No due date'}</Text>
+                    </View>
+                    <View
+                      style={[
+                        styles.pendingPill,
+                        a.status === 'graded' && styles.gradedPill,
+                        a.status === 'submitted' && styles.submittedPill,
+                      ]}
+                    >
+                      <Text
                         style={[
-                          styles.pendingPill,
-                          a.status === 'graded' && styles.gradedPill,
+                          styles.pendingPillText,
+                          a.status === 'graded' && styles.gradedPillText,
+                          a.status === 'submitted' && styles.submittedPillText,
                         ]}
                       >
-                        <Text
-                          style={[
-                            styles.pendingPillText,
-                            a.status === 'graded' && styles.gradedPillText,
-                          ]}
-                        >
-                          {a.status}
-                        </Text>
-                      </View>
+                        {a.status}
+                      </Text>
                     </View>
-                    <Text style={styles.assignmentDueDate}>Due: {a.dueDate || 'No due date'}</Text>
+                    <ChevronRight size={15} color="#CBD5E1" />
                   </TouchableOpacity>
                 ))
               )}
@@ -699,19 +875,61 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
                   <Text style={styles.emptyCenteredText}>No quizzes for this course yet.</Text>
                 </View>
               ) : (
-                liveQuizzes.map((q) => (
-                  <View key={q.id} style={styles.assignmentCard}>
-                    <View style={styles.assignmentTopRow}>
-                      <Text style={styles.assignmentTitle}>{q.title}</Text>
-                      <View style={styles.scheduledPill}>
-                        <Text style={styles.scheduledPillText}>{q.status}</Text>
+                liveQuizzes.map((q) => {
+                  const statusMeta = getQuizStatusMeta(q.attempt_status || q.status);
+                  return (
+                    <TouchableOpacity
+                      key={q.id}
+                      style={[styles.assignmentCard, styles.spItemCardRow]}
+                      onPress={() => setSelectedQuiz(q)}
+                      activeOpacity={0.75}
+                    >
+                      <HelpCircle size={18} color="#2563EB" />
+                      <View style={styles.spItemCardBody}>
+                        <Text style={styles.assignmentTitle} numberOfLines={2}>
+                          {q.title}
+                        </Text>
+                        <Text style={styles.assignmentDueDate}>
+                          {q.question_count ?? q.questions ?? 0} questions · {formatQuizDuration(q)}
+                        </Text>
                       </View>
+                      <View style={[styles.quizStatusPill, { backgroundColor: statusMeta.bg }]}>
+                        <Text style={[styles.quizStatusText, { color: statusMeta.text }]}>
+                          {statusMeta.label}
+                        </Text>
+                      </View>
+                      <ChevronRight size={15} color="#CBD5E1" />
+                    </TouchableOpacity>
+                  );
+                })
+              )}
+            </View>
+          )}
+
+          {/* Pane 4: Gradebook */}
+          {selfPacedPane === 'gradebook' && (
+            <View style={styles.gradeContainer}>
+              {liveScores.filter((s) => s.score != null).length === 0 ? (
+                <View style={styles.emptyCenteredContainer}>
+                  <Text style={styles.emptyCenteredText}>No gradebook entries yet.</Text>
+                </View>
+              ) : (
+                liveScores
+                  .filter((s) => s.score != null)
+                  .map((scoreItem, idx) => (
+                    <View key={scoreItem.id ?? idx} style={styles.scoreCard}>
+                      <View style={styles.scoreTopRow}>
+                        <Text style={styles.scoreTitle}>{scoreItem.title}</Text>
+                        <Text style={styles.scoreValue}>
+                          {scoreItem.score}/{scoreItem.max_score}
+                        </Text>
+                      </View>
+                      <Text style={styles.assignmentDueDate}>
+                        {scoreItem.category_name || scoreItem.category || 'Grade'}
+                        {scoreItem.source_type ? ` · ${scoreItem.source_type}` : ''}
+                      </Text>
                     </View>
-                    <Text style={styles.assignmentDueDate}>
-                      {q.questions} Questions • {q.duration}
-                    </Text>
-                  </View>
-                ))
+                  ))
               )}
             </View>
           )}
@@ -728,7 +946,7 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
     { key: 'sessions', label: 'Sessions' },
     { key: 'assignments', label: 'Assignments' },
     { key: 'quizzes', label: 'Quizzes' },
-    { key: 'grade', label: 'My Grade' },
+    { key: 'grade', label: 'Gradebook' },
     { key: 'forums', label: 'Forums' },
   ];
 
@@ -791,8 +1009,20 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
       header: 'Status',
       width: 95,
       render: (a) => (
-        <View style={[styles.pendingPill, a.status === 'graded' && styles.gradedPill]}>
-          <Text style={[styles.pendingPillText, a.status === 'graded' && styles.gradedPillText]}>
+        <View
+          style={[
+            styles.pendingPill,
+            a.status === 'graded' && styles.gradedPill,
+            a.status === 'submitted' && styles.submittedPill,
+          ]}
+        >
+          <Text
+            style={[
+              styles.pendingPillText,
+              a.status === 'graded' && styles.gradedPillText,
+              a.status === 'submitted' && styles.submittedPillText,
+            ]}
+          >
             {a.status}
           </Text>
         </View>
@@ -817,18 +1047,105 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
       width: 95,
       render: (q) => (
         <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: '#475569' }}>
-          {q.duration || '-'}
+          {formatQuizDuration(q)}
         </Text>
       ),
     },
     {
       key: 'status',
       header: 'Status',
-      width: 95,
-      render: (q) => (
-        <View style={styles.scheduledPill}>
-          <Text style={styles.scheduledPillText}>{q.status}</Text>
+      width: 120,
+      render: (q) => {
+        const statusMeta = getQuizStatusMeta((q as any).attempt_status || q.status);
+        return (
+          <View style={[styles.quizStatusPill, { backgroundColor: statusMeta.bg }]}>
+            <Text style={[styles.quizStatusText, { color: statusMeta.text }]}>
+              {statusMeta.label}
+            </Text>
+          </View>
+        );
+      },
+    },
+  ];
+
+  const courseScoreColumns: TableColumn<CourseScoreDetail>[] = [
+    {
+      key: 'title',
+      header: 'Title',
+      width: 185,
+      render: (s) => (
+        <Text style={{ fontFamily: FONTS.semiBold, fontSize: 13, color: '#0F172A' }} numberOfLines={2}>
+          {s.title}
+        </Text>
+      ),
+    },
+    {
+      key: 'category',
+      header: 'Category',
+      width: 145,
+      render: (s) => (
+        <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: '#475569' }} numberOfLines={2}>
+          {s.category_name || s.category || 'Grade'}
+          {s.category_type ? ` (${s.category_type})` : ''}
+        </Text>
+      ),
+    },
+    {
+      key: 'score',
+      header: 'Score',
+      width: 85,
+      render: (s) =>
+        s.score != null ? (
+          <Text style={{ fontFamily: FONTS.bold, fontSize: 13, color: '#16A34A' }}>
+            {s.score}/{s.max_score}
+          </Text>
+        ) : (
+          <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: '#94A3B8' }}>-</Text>
+        ),
+    },
+  ];
+
+  const courseForumColumns: TableColumn<CourseForum>[] = [
+    {
+      key: 'title',
+      header: 'Title',
+      width: 210,
+      render: (f) => (
+        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+          <Text style={{ fontFamily: FONTS.semiBold, fontSize: 13, color: '#0F172A' }} numberOfLines={2}>
+            {f.title}
+          </Text>
+          {f.is_pinned && (
+            <View style={styles.pinnedBadge}>
+              <Text style={styles.pinnedBadgeText}>Pinned</Text>
+            </View>
+          )}
         </View>
+      ),
+    },
+    {
+      key: 'type',
+      header: 'Type',
+      width: 90,
+      render: (f) => {
+        const isGradedForum = f.forum_type === 'graded';
+        return (
+          <View style={[styles.forumTypeBadge, isGradedForum && styles.forumTypeGradedBadge]}>
+            <Text style={[styles.forumTypeText, isGradedForum && styles.forumTypeGradedText]}>
+              {f.forum_type || 'general'}
+            </Text>
+          </View>
+        );
+      },
+    },
+    {
+      key: 'posts',
+      header: 'Posts',
+      width: 70,
+      render: (f) => (
+        <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: '#475569' }}>
+          {f.post_count ?? f.postsCount ?? 0}
+        </Text>
       ),
     },
   ];
@@ -856,7 +1173,7 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
           onPress={handleBack}
           activeOpacity={0.7}
         >
-          <Ionicons name="arrow-back" size={17} color="#475569" />
+          <ArrowLeft size={16} color="#475569" />
           <Text style={styles.backButtonText}>Back to Courses</Text>
         </TouchableOpacity>
 
@@ -913,17 +1230,28 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
               </Text>
             </View>
 
-            <View style={styles.overviewSection}>
-              <Text style={styles.overviewLabel}>CLASS</Text>
-              <Text style={styles.overviewValue}>
-                {course.class || course.class_name || 'Regular Class'}
-              </Text>
-            </View>
+            {Boolean(course.class_name || course.class) && (
+              <View style={styles.overviewSection}>
+                <Text style={styles.overviewLabel}>CLASS</Text>
+                <Text style={styles.overviewValue}>
+                  {course.class_name || course.class}
+                </Text>
+              </View>
+            )}
+
+            {Boolean((course as any).syllabus_title) && (
+              <View style={styles.overviewSection}>
+                <Text style={styles.overviewLabel}>SYLLABUS</Text>
+                <Text style={styles.overviewValue}>
+                  {(course as any).syllabus_title}
+                </Text>
+              </View>
+            )}
 
             <View style={styles.overviewSection}>
               <Text style={styles.overviewLabel}>DESCRIPTION</Text>
               <Text style={styles.overviewValueMuted}>
-                {course.description || 'No course description available.'}
+                {course.description || 'No course description yet.'}
               </Text>
             </View>
 
@@ -936,12 +1264,14 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
                   {course.session_count ?? course.sessions ?? 0}
                 </Text>
               </View>
-              <View style={styles.overviewCol}>
-                <Text style={styles.overviewLabel}>CURRICULUM</Text>
-                <Text style={styles.overviewStatValue}>
-                  {course.curriculum || course.curriculum_name || 'Standard Curriculum'}
-                </Text>
-              </View>
+              {Boolean(course.curriculum_name || course.curriculum) && (
+                <View style={styles.overviewCol}>
+                  <Text style={styles.overviewLabel}>CURRICULUM</Text>
+                  <Text style={styles.overviewStatValue}>
+                    {course.curriculum_name || course.curriculum}
+                  </Text>
+                </View>
+              )}
             </View>
           </View>
         )}
@@ -968,7 +1298,7 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
                 activeOpacity={0.7}
               >
                 <View style={styles.filterBtnLeft}>
-                  <Ionicons name="filter-outline" size={16} color="#0F172A" />
+                  <Filter size={16} color="#0F172A" />
                   <Text style={styles.filterBtnText}>Advanced Filters</Text>
                   {activeFilterCount > 0 && (
                     <View style={styles.filterCountBadge}>
@@ -976,11 +1306,11 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
                     </View>
                   )}
                 </View>
-                <Ionicons
-                  name={isAdvancedOpen ? 'chevron-up' : 'chevron-down'}
-                  size={16}
-                  color="#64748B"
-                />
+                {isAdvancedOpen ? (
+                  <ChevronUp size={16} color="#64748B" />
+                ) : (
+                  <ChevronDown size={16} color="#64748B" />
+                )}
               </TouchableOpacity>
 
               {/* Collapsible Filter Panel */}
@@ -1021,11 +1351,11 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
                     <Text style={styles.prePostSelectValue}>
                       {PRE_POST_OPTIONS.find((o) => o.key === prePostFilter)?.label || 'Any'}
                     </Text>
-                    <Ionicons
-                      name={isPrePostDropdownOpen ? 'chevron-up' : 'chevron-down'}
-                      size={16}
-                      color="#64748B"
-                    />
+                    {isPrePostDropdownOpen ? (
+                      <ChevronUp size={16} color="#64748B" />
+                    ) : (
+                      <ChevronDown size={16} color="#64748B" />
+                    )}
                   </TouchableOpacity>
 
                   {isPrePostDropdownOpen && (
@@ -1070,7 +1400,7 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
                         <Text style={[styles.datePickerValueText, !fromDate && styles.datePickerPlaceholder]}>
                           {fromDate || 'dd/mm/yyyy'}
                         </Text>
-                        <Ionicons name="calendar-outline" size={16} color="#0F172A" />
+                        <Calendar size={16} color="#0F172A" />
                       </TouchableOpacity>
                     </View>
 
@@ -1087,7 +1417,7 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
                         <Text style={[styles.datePickerValueText, !toDate && styles.datePickerPlaceholder]}>
                           {toDate || 'dd/mm/yyyy'}
                         </Text>
-                        <Ionicons name="calendar-outline" size={16} color="#0F172A" />
+                        <Calendar size={16} color="#0F172A" />
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -1160,12 +1490,11 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
                         <View style={styles.scheduledPill}>
                           <Text style={styles.scheduledPillText}>{session.status}</Text>
                         </View>
-                        <Ionicons
-                          name={isExpanded ? 'chevron-up' : 'chevron-down'}
-                          size={18}
-                          color={isExpanded ? '#2563EB' : '#94A3B8'}
-                          style={{ marginTop: 6 }}
-                        />
+                        {isExpanded ? (
+                          <ChevronUp size={16} color="#94A3B8" style={{ marginTop: 6 }} />
+                        ) : (
+                          <ChevronDown size={16} color="#94A3B8" style={{ marginTop: 6 }} />
+                        )}
                       </View>
                     </TouchableOpacity>
 
@@ -1190,7 +1519,7 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
                                 onPress={() => handleOpenResourceUrl(session.pre_learning_url || session.pre_learning_file_path)}
                                 activeOpacity={0.7}
                               >
-                                <Ionicons name="download-outline" size={13} color="#B45309" style={{ marginRight: 4 }} />
+                                <Download size={13} color="#B45309" style={{ marginRight: 4 }} />
                                 <Text style={styles.accResourceBtnTextAmber}>
                                   {session.pre_learning_file_name ? `Download ${session.pre_learning_file_name} ↓` : 'Open resource →'}
                                 </Text>
@@ -1234,7 +1563,7 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
                                 onPress={() => handleOpenResourceUrl(session.post_learning_url || session.post_learning_file_path)}
                                 activeOpacity={0.7}
                               >
-                                <Ionicons name="download-outline" size={13} color="#166534" style={{ marginRight: 4 }} />
+                                <Download size={13} color="#166534" style={{ marginRight: 4 }} />
                                 <Text style={styles.accResourceBtnTextGreen}>
                                   {session.post_learning_file_name ? `Download ${session.post_learning_file_name} ↓` : 'Open resource →'}
                                 </Text>
@@ -1289,12 +1618,14 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
                       style={[
                         styles.pendingPill,
                         assignment.status === 'graded' && styles.gradedPill,
+                        assignment.status === 'submitted' && styles.submittedPill,
                       ]}
                     >
                       <Text
                         style={[
                           styles.pendingPillText,
                           assignment.status === 'graded' && styles.gradedPillText,
+                          assignment.status === 'submitted' && styles.submittedPillText,
                         ]}
                       >
                         {assignment.status}
@@ -1316,47 +1647,72 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
                 <Text style={styles.emptyCenteredText}>No checkpoint quizzes yet.</Text>
               </View>
             ) : view === 'table' ? (
-              <DataTable columns={courseQuizColumns} data={liveQuizzes} />
+              <DataTable
+                columns={courseQuizColumns}
+                data={liveQuizzes}
+                onRowPress={(quiz) => setSelectedQuiz(quiz)}
+              />
             ) : (
-              liveQuizzes.map((quiz) => (
-                <View key={quiz.id} style={styles.assignmentCard}>
-                  <View style={styles.assignmentTopRow}>
-                    <Text style={styles.assignmentTitle}>{quiz.title}</Text>
-                    <View style={styles.scheduledPill}>
-                      <Text style={styles.scheduledPillText}>{quiz.status}</Text>
+              liveQuizzes.map((quiz) => {
+                const statusMeta = getQuizStatusMeta((quiz as any).attempt_status || quiz.status);
+                return (
+                  <TouchableOpacity
+                    key={quiz.id}
+                    style={styles.assignmentCard}
+                    onPress={() => setSelectedQuiz(quiz)}
+                    activeOpacity={0.75}
+                  >
+                    <View style={styles.assignmentTopRow}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.assignmentTitle}>{quiz.title}</Text>
+                        <Text style={styles.assignmentDueDate}>
+                          {formatQuizDuration(quiz)} • {(quiz as any).question_count ?? quiz.questions ?? 0} questions
+                        </Text>
+                      </View>
+                      <View style={styles.quizRightWrap}>
+                        {quiz.attempt_score != null && (
+                          <Text style={styles.quizAttemptScore}>{quiz.attempt_score}</Text>
+                        )}
+                        <View style={[styles.quizStatusPill, { backgroundColor: statusMeta.bg }]}>
+                          <Text style={[styles.quizStatusText, { color: statusMeta.text }]}>
+                            {statusMeta.label}
+                          </Text>
+                        </View>
+                      </View>
                     </View>
-                  </View>
-                  <Text style={styles.assignmentDueDate}>
-                    {quiz.questions} Questions • {quiz.duration}
-                  </Text>
-                </View>
-              ))
+                  </TouchableOpacity>
+                );
+              })
             )}
           </View>
         )}
 
-        {/* Tab 5: My Grade */}
+        {/* Tab 5: Gradebook */}
         {activeTab === 'grade' && (
           <View style={styles.gradeContainer}>
             {liveScores.length === 0 ? (
               <View style={styles.emptyCenteredContainer}>
-                <Text style={styles.emptyCenteredText}>No grades recorded yet.</Text>
+                <Text style={styles.emptyCenteredText}>No gradebook entries yet.</Text>
               </View>
+            ) : view === 'table' ? (
+              <DataTable columns={courseScoreColumns} data={liveScores} />
             ) : (
               liveScores.map((scoreItem) => (
                 <View key={scoreItem.id} style={styles.scoreCard}>
-                  <View style={styles.scoreTopRow}>
-                    <View style={styles.scoreCategoryBadge}>
-                      <Text style={styles.scoreCategoryText}>{scoreItem.category}</Text>
+                  <View style={styles.gradeRowWeb}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.scoreTitle}>{scoreItem.title}</Text>
+                      <Text style={styles.assignmentDueDate}>
+                        {scoreItem.category_name || scoreItem.category}
+                        {scoreItem.category_type ? ` (${scoreItem.category_type})` : ''}
+                      </Text>
                     </View>
-                    <Text style={styles.scoreValue}>
-                      {scoreItem.score} / {scoreItem.max_score}
-                    </Text>
+                    {scoreItem.score != null && (
+                      <Text style={styles.scoreValue}>
+                        {scoreItem.score}/{scoreItem.max_score}
+                      </Text>
+                    )}
                   </View>
-                  <Text style={styles.scoreTitle}>{scoreItem.title}</Text>
-                  {scoreItem.feedback && (
-                    <Text style={styles.scoreFeedback}>"{scoreItem.feedback}"</Text>
-                  )}
                 </View>
               ))
             )}
@@ -1368,25 +1724,44 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course, onBa
           <View style={styles.forumsContainer}>
             {liveForums.length === 0 ? (
               <View style={styles.emptyCenteredContainer}>
-                <Text style={styles.emptyCenteredText}>No discussion forums yet.</Text>
+                <Text style={styles.emptyCenteredText}>No forums yet.</Text>
               </View>
+            ) : view === 'table' ? (
+              <DataTable
+                columns={courseForumColumns}
+                data={liveForums}
+                onRowPress={(forum) => setSelectedForum(forum)}
+              />
             ) : (
-              liveForums.map((forum) => (
-                <View key={forum.id} style={styles.forumCard}>
-                  <View style={styles.forumTopRow}>
-                    {forum.is_pinned && (
-                      <View style={styles.pinnedBadge}>
-                        <Ionicons name="pin" size={12} color="#2563EB" />
-                        <Text style={styles.pinnedBadgeText}>Pinned</Text>
+              liveForums.map((forum) => {
+                const isGradedForum = forum.forum_type === 'graded';
+                return (
+                  <TouchableOpacity
+                    key={forum.id}
+                    style={styles.forumCard}
+                    onPress={() => setSelectedForum(forum)}
+                    activeOpacity={0.75}
+                  >
+                    <View style={styles.forumTitleRow}>
+                      <Text style={styles.forumTitle}>{forum.title}</Text>
+                      {forum.is_pinned && (
+                        <View style={styles.pinnedBadge}>
+                          <Pin size={11} color="#1E40AF" />
+                          <Text style={styles.pinnedBadgeText}>Pinned</Text>
+                        </View>
+                      )}
+                      <View style={[styles.forumTypeBadge, isGradedForum && styles.forumTypeGradedBadge]}>
+                        <Text style={[styles.forumTypeText, isGradedForum && styles.forumTypeGradedText]}>
+                          {forum.forum_type || 'general'}
+                        </Text>
                       </View>
-                    )}
+                    </View>
                     <Text style={styles.forumPostsCount}>
                       {forum.post_count ?? forum.postsCount ?? 0} posts
                     </Text>
-                  </View>
-                  <Text style={styles.forumTitle}>{forum.title}</Text>
-                </View>
-              ))
+                  </TouchableOpacity>
+                );
+              })
             )}
           </View>
         )}
@@ -1453,6 +1828,14 @@ const styles = StyleSheet.create({
     color: '#0F172A',
     flex: 1,
     marginRight: 10,
+  },
+  selfPacedHeaderTitle: {
+    fontFamily: FONTS.title,
+    fontSize: 20,
+    lineHeight: 28,
+    fontWeight: '700',
+    color: '#0F172A',
+    marginBottom: 4,
   },
   activePill: {
     backgroundColor: '#DCFCE7',
@@ -2093,6 +2476,33 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#166534',
   },
+  itemMetaInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  quizRightWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  quizAttemptScore: {
+    fontFamily: FONTS.bold,
+    fontSize: 14,
+    color: '#16A34A',
+  },
+  gradeRowWeb: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  forumTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
   accTagGreen: {
     fontFamily: FONTS.bold,
     fontSize: 10,
@@ -2113,46 +2523,62 @@ const styles = StyleSheet.create({
   },
   assignmentCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    padding: 16,
+    padding: 20,
     ...SHADOWS.sm,
   },
   assignmentTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 6,
+    alignItems: 'center',
     gap: 10,
   },
   assignmentTitle: {
-    fontFamily: FONTS.semiBold,
-    fontSize: 15,
+    fontFamily: FONTS.medium,
+    fontSize: 14,
+    fontWeight: '500',
     color: '#0F172A',
     flex: 1,
   },
   pendingPill: {
-    backgroundColor: '#FEF3C7',
-    paddingHorizontal: 8,
-    paddingVertical: 2.5,
-    borderRadius: 999,
+    backgroundColor: '#FFEDD5',
+    paddingHorizontal: 10,
+    paddingVertical: 2,
+    borderRadius: 9999,
   },
   pendingPillText: {
     fontFamily: FONTS.medium,
-    fontSize: 11,
-    color: '#D97706',
+    fontSize: 12,
+    color: '#9A3412',
   },
   gradedPill: {
     backgroundColor: '#DCFCE7',
   },
   gradedPillText: {
-    color: '#15803D',
+    color: '#166534',
+  },
+  submittedPill: {
+    backgroundColor: '#DBEAFE',
+  },
+  submittedPillText: {
+    color: '#1E40AF',
+  },
+  spItemCardRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  spItemCardBody: {
+    flex: 1,
+    gap: 2,
   },
   assignmentDueDate: {
     fontFamily: FONTS.regular,
-    fontSize: 12.5,
-    color: '#64748B',
+    fontSize: 12,
+    color: '#475569',
+    marginTop: 2,
   },
   quizzesContainer: {
     gap: 12,
@@ -2162,10 +2588,10 @@ const styles = StyleSheet.create({
   },
   scoreCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    padding: 16,
+    padding: 20,
     gap: 6,
     ...SHADOWS.sm,
   },
@@ -2188,13 +2614,13 @@ const styles = StyleSheet.create({
   },
   scoreValue: {
     fontFamily: FONTS.bold,
-    fontSize: 15,
-    color: '#0F172A',
+    fontSize: 14,
+    color: '#16A34A',
   },
   scoreTitle: {
     fontFamily: FONTS.medium,
     fontSize: 14,
-    color: '#334155',
+    color: '#0F172A',
   },
   scoreFeedback: {
     fontFamily: FONTS.regular,
@@ -2207,17 +2633,50 @@ const styles = StyleSheet.create({
   },
   forumCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    padding: 16,
-    gap: 8,
+    padding: 20,
+    gap: 6,
     ...SHADOWS.sm,
   },
   forumTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+  },
+  forumBadgesLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  forumTypeBadge: {
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  forumTypeGradedBadge: {
+    backgroundColor: '#F3E8FF',
+  },
+  forumTypeText: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 11,
+    color: '#475569',
+    textTransform: 'capitalize',
+  },
+  forumTypeGradedText: {
+    color: '#7E22CE',
+  },
+  quizStatusPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  quizStatusText: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 11,
+    fontWeight: '600',
   },
   pinnedBadge: {
     flexDirection: 'row',

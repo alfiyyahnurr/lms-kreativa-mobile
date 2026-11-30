@@ -47,11 +47,17 @@ export interface SelfPacedItem {
   title: string;
   item_type: 'video' | 'material' | 'quiz' | 'assignment' | string;
   order_index: number;
+  sort_order?: number;
   content_html?: string | null;
   video_url?: string | null;
+  video_blob_url?: string | null;
+  file_path?: string | null;
+  file_name?: string | null;
+  attachments?: Array<{ name: string; url: string }> | null;
   attachment_url?: string | null;
   attachment_name?: string | null;
   duration_minutes?: number | null;
+  progress_status?: 'not_started' | 'in_progress' | 'completed';
   is_completed?: boolean;
   confidence_level?: 'understood' | 'partial' | 'not_understood' | null;
   is_locked?: boolean;
@@ -73,13 +79,17 @@ export interface CourseContentResponse {
   total_items: number;
   completed_items: number;
   completion_percentage: number;
+  completion_pct?: number;
 }
 
 export interface CourseScoreDetail {
   id: number;
   category: string;
+  category_name?: string;
+  category_type?: string;
+  source_type?: string;
   title: string;
-  score: number;
+  score: number | null;
   max_score: number;
   weight?: number;
   feedback?: string | null;
@@ -90,11 +100,29 @@ export interface CourseForum {
   id: number;
   courseId: number;
   title: string;
+  description?: string | null;
   is_pinned?: boolean;
+  is_locked?: boolean;
   forum_type?: string;
   post_count?: number;
   postsCount?: number;
   updatedAt?: string;
+}
+
+export interface ForumPost {
+  id: number;
+  forum_id?: number;
+  parent_post_id?: number | null;
+  content: string;
+  author_name?: string | null;
+  author_role?: string | null;
+  is_pinned?: boolean;
+  created_at?: string | null;
+}
+
+export interface ForumDetailResponse {
+  forum: CourseForum;
+  posts: ForumPost[];
 }
 
 export interface Assignment {
@@ -112,6 +140,9 @@ export interface Assignment {
   weight?: number;
   due_date?: string | null;
   dueDate: string;
+  late_policy?: 'accept' | 'penalty' | 'reject' | string | null;
+  max_file_size_mb?: number | null;
+  allowed_file_types?: string | null;
   score: string;
   status: 'pending' | 'submitted' | 'graded';
   submission_status?: 'graded' | 'submitted' | 'not_submitted' | 'pending' | null;
@@ -165,14 +196,50 @@ export interface Quiz {
   title: string;
   course: string;
   duration: string;
+  time_limit_mins?: number | null;
+  attempt_duration_secs?: number | null;
   questions: number;
+  question_count?: number;
   questionsCount?: number;
   score: string;
   status: 'not started' | 'in progress' | 'completed' | string;
+  attempt_id?: number | null;
   attempt_status?: string | null;
   attempt_score?: number | string | null;
   date?: string;
   time?: string;
+}
+
+export interface QuizReviewOption {
+  id: number;
+  label: string;
+  text: string;
+  is_correct?: boolean;
+}
+
+export interface QuizReviewQuestion {
+  id: number;
+  question_type: string;
+  question_text: string;
+  points: number;
+  explanation?: string | null;
+  answer_text?: string | null;
+  selected_option_ids?: number[] | string | null;
+  is_correct?: boolean | null;
+  points_earned?: number | null;
+  feedback?: string | null;
+  options: QuizReviewOption[];
+}
+
+export interface QuizReviewResponse {
+  title: string;
+  status: string;
+  show_score: boolean;
+  reveal_key: boolean;
+  score: number | null;
+  total_points: number | null;
+  pass_score: number | null;
+  questions: QuizReviewQuestion[];
 }
 
 export interface HabitItem {

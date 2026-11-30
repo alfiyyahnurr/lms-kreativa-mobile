@@ -1,1055 +1,641 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Modal,
+  TextInput,
+  ActivityIndicator,
   Alert,
+  Platform,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { COLORS, FONTS, SHADOWS, RADIUS } from '../../constants/theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ArrowLeft } from 'lucide-react-native';
+import { FONTS, SHADOWS } from '../../constants/theme';
 import { Quiz, QuizQuestion } from '../../types';
 import { getQuizQuestions } from '../../data/mockData';
+import { api } from '../../services/api';
 
 interface QuizTakingScreenProps {
   quiz: Quiz;
   onBack: () => void;
-  onComplete?: (score: number) => void;
+  onComplete?: (score: number, attemptId?: number) => void;
+  backLabel?: string;
+}
+
+const TYPE_HINT: Record<string, string> = {
+  multiple_choice_single: 'Pilih satu jawaban',
+  multiple_choice: 'Pilih satu jawaban',
+  multiple_choice_multi: 'Pilih semua yang benar',
+  true_false: 'Benar atau salah',
+  essay: 'Essay',
+  short_answer: 'Jawaban singkat',
+  numeric: 'Jawaban angka',
+  fill_blank: 'Isian',
+};
+
+function stripHtml(raw: string | null | undefined): string {
+  if (!raw) return '';
+  return raw
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .trim();
 }
 
 export const QuizTakingScreen: React.FC<QuizTakingScreenProps> = ({
   quiz,
   onBack,
   onComplete,
+  backLabel = 'Back to Course',
 }) => {
-  const [questions] = useState<QuizQuestion[]>(() => getQuizQuestions(quiz.id));
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [answers, setAnswers] = useState<Record<number, number>>({});
-  const [timeLeft, setTimeLeft] = useState(15 * 60); // 15 mins
-  const [isSubmitted, setIsSubmitted] = useState(false);
-  const [finalScore, setFinalScore] = useState<number | null>(null);
-  const [showConfirmModal, setShowConfirmModal] = useState(false);
-  const [showExitModal, setShowExitModal] = useState(false);
-
+  const insets = useSafeAreaInsets();
+  const bottomPadding = Math.max(insets.bottom, 16) + 115;
   const scrollRef = useRef<any>(null);
 
-  // Timer Countdown
+  const [questions, setQuestions] = useState<QuizQuestion[]>(() => getQuizQuestions(quiz.id));
+  const [quizTitle, setQuizTitle] = useState<string>(quiz.title);
+  const [instructions, setInstructions] = useState<string | null>(null);
+  const [timeLimitMins, setTimeLimitMins] = useState<number | null>(
+    quiz.time_limit_mins != null ? Number(quiz.time_limit_mins) : null
+  );
+  const [loadingDetail, setLoadingDetail] = useState<boolean>(true);
+
+  const [status, setStatus] = useState<'intro' | 'loading' | 'active'>('intro');
+  const [attemptId, setAttemptId] = useState<number | null>(quiz.attempt_id ?? null);
+  const [currentQuestion, setCurrentQuestion] = useState<number>(0);
+  const [answers, setAnswers] = useState<Record<number, number[]>>({});
+  const [textAnswers, setTextAnswers] = useState<Record<number, string>>({});
+  const [timeLeft, setTimeLeft] = useState<number>(
+    timeLimitMins != null && timeLimitMins > 0 ? timeLimitMins * 60 : 0
+  );
+  const [submitting, setSubmitting] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const timed = timeLimitMins != null && timeLimitMins > 0;
+
   useEffect(() => {
-    if (isSubmitted || timeLeft <= 0) return;
-    const timer = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          handleSubmit();
-          return 0;
+    let mounted = true;
+    async function loadQuizDetail() {
+      try {
+        setLoadingDetail(true);
+        const detail = await api.quizzes.getDetail(quiz.id);
+        if (!mounted) return;
+        if (detail?.quiz) {
+          if (detail.quiz.title) setQuizTitle(String(detail.quiz.title));
+          if (detail.quiz.instructions !== undefined) {
+            setInstructions(detail.quiz.instructions ?? null);
+          }
+          if (detail.quiz.time_limit_mins != null) {
+            const mins = Number(detail.quiz.time_limit_mins);
+            setTimeLimitMins(mins);
+            setTimeLeft(mins > 0 ? mins * 60 : 0);
+          }
         }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [isSubmitted, timeLeft]);
-
-  // Scroll to top when changing question
-  useEffect(() => {
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
-  }, [currentIndex]);
-
-  const formatTime = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
-  };
-
-  const handleSelectOption = (questionId: number, optionId: number) => {
-    if (isSubmitted) return;
-    setAnswers((prev) => ({
-      ...prev,
-      [questionId]: optionId,
-    }));
-  };
-
-  const handleSubmit = () => {
-    setShowConfirmModal(false);
-    let earnedPoints = 0;
-    const totalPoints = questions.reduce((sum, q) => sum + (q.points || 20), 0);
-
-    questions.forEach((q) => {
-      const selectedId = answers[q.id];
-      const correctOption = q.options.find((opt) => opt.isCorrect);
-      if (selectedId && correctOption && selectedId === correctOption.id) {
-        earnedPoints += q.points || 20;
+        if (Array.isArray(detail?.questions) && detail.questions.length > 0) {
+          setQuestions(
+            detail.questions.map((q: any) => ({
+              id: Number(q.id),
+              question_type: String(q.question_type || 'multiple_choice_single'),
+              question_text: String(q.question_text || q.questionText || ''),
+              points: Number(q.points) || 1,
+              options: Array.isArray(q.options)
+                ? q.options.map((o: any) => ({
+                  id: Number(o.id),
+                  optionLabel: String(o.optionLabel || o.label || o.option_label || ''),
+                  optionText: stripHtml(o.optionText || o.text || o.option_text || ''),
+                  isCorrect: Boolean(o.is_correct ?? o.isCorrect),
+                }))
+                : [],
+            }))
+          );
+        }
+      } catch (e) {
+        console.warn('[QuizTakingScreen] Detail load warning:', e);
+      } finally {
+        if (mounted) setLoadingDetail(false);
       }
-    });
+    }
+    loadQuizDetail();
+    return () => {
+      mounted = false;
+    };
+  }, [quiz.id]);
 
-    const scorePercentage = Math.round((earnedPoints / totalPoints) * 100);
-    setFinalScore(scorePercentage);
-    setIsSubmitted(true);
-    if (onComplete) {
-      onComplete(scorePercentage);
+  const beginQuiz = async () => {
+    setStatus('loading');
+    setError(null);
+    try {
+      const data: any = await api.quizzes.start(quiz.id);
+      const startedId = Number(data?.id ?? data?.attempt?.id ?? data?.attemptId ?? attemptId ?? 1);
+      setAttemptId(startedId);
+      setTimeLeft(timed && timeLimitMins ? timeLimitMins * 60 : 0);
+      setStatus('active');
+    } catch {
+      setError('Failed to start quiz. Please try again.');
+      setStatus('intro');
     }
   };
 
-  const answeredCount = Object.keys(answers).length;
-  const currentQ = questions[currentIndex];
+  const executeSubmit = useCallback(async () => {
+    if (!attemptId || submitting) return;
+    setSubmitting(true);
+    setError(null);
 
-  // -------------------------------------------------------------
-  // SUBMITTED / RESULT SCREEN (IDENTICAL TO WEB ENGINE)
-  // -------------------------------------------------------------
-  if (isSubmitted && finalScore !== null) {
-    const isPassing = finalScore >= 70;
+    const payloadAnswers = questions.map((q) => ({
+      question_id: q.id,
+      selected_option_ids: answers[q.id] ?? [],
+      answer_text: textAnswers[q.id] ?? null,
+    }));
+
+    try {
+      const res: any = await api.quizzes.submit(quiz.id, {
+        attemptId,
+        answers: payloadAnswers,
+      });
+      const finalAttemptId = Number(res?.attempt?.id ?? res?.attemptId ?? attemptId);
+      const finalScore = res?.score != null ? Number(res.score) : 0;
+      if (onComplete) {
+        onComplete(finalScore, finalAttemptId);
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Failed to submit. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  }, [attemptId, submitting, questions, answers, textAnswers, quiz.id, onComplete]);
+
+  const handleSubmit = useCallback(
+    (auto = false) => {
+      if (auto) {
+        void executeSubmit();
+        return;
+      }
+      if (Platform.OS === 'web') {
+        if (typeof window !== 'undefined' && window.confirm('Kirim jawaban? Anda tidak bisa mengubahnya.')) {
+          void executeSubmit();
+        }
+        return;
+      }
+      Alert.alert(
+        'Submit Quiz',
+        'Kirim jawaban? Anda tidak bisa mengubahnya.',
+        [
+          { text: 'Batal', style: 'cancel' },
+          { text: 'Kirim', onPress: () => void executeSubmit() },
+        ]
+      );
+    },
+    [executeSubmit]
+  );
+
+  useEffect(() => {
+    if (!timed || status !== 'active' || timeLeft <= 0) return;
+    const timer = setInterval(() => {
+      setTimeLeft((t) => {
+        if (t <= 1) {
+          clearInterval(timer);
+          handleSubmit(true);
+          return 0;
+        }
+        return t - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [timed, status, timeLeft, handleSubmit]);
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [currentQuestion]);
+
+  const saveAnswer = useCallback(
+    (questionId: number, selectedOptionIds: number[], answerText?: string) => {
+      if (!attemptId) return;
+      void api.quizzes
+        .answer(quiz.id, {
+          attemptId,
+          questionId,
+          selectedOptionIds,
+          answerText,
+        })
+        .catch(() => { });
+    },
+    [attemptId, quiz.id]
+  );
+
+  const handleOptionSelect = (questionId: number, optionId: number, multi: boolean) => {
+    const current = answers[questionId] ?? [];
+    const next = multi
+      ? current.includes(optionId)
+        ? current.filter((id) => id !== optionId)
+        : [...current, optionId]
+      : [optionId];
+    setAnswers((prev) => ({ ...prev, [questionId]: next }));
+    saveAnswer(questionId, next);
+  };
+
+  const handleTextAnswer = (questionId: number, text: string) => {
+    setTextAnswers((prev) => ({ ...prev, [questionId]: text }));
+    saveAnswer(questionId, [], text);
+  };
+
+  const formatTime = (s: number) =>
+    `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, '0')}`;
+
+  // Intro Screen (matching Web QuizEngine status === 'intro')
+  if (status === 'intro' || (status === 'loading' && !attemptId)) {
     return (
       <View style={styles.container}>
-        {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity onPress={onBack} style={styles.headerBackBtn}>
-            <Ionicons name="arrow-back" size={22} color="#0F172A" />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle} numberOfLines={1}>
-            Hasil Kuis
-          </Text>
-          <View style={{ width: 40 }} />
-        </View>
-
         <ScrollView
           style={styles.scroll}
-          contentContainerStyle={styles.resultScrollContent}
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding }]}
           showsVerticalScrollIndicator={false}
         >
-          {/* Score Hero Card */}
-          <View style={styles.resultCard}>
-            <View
-              style={[
-                styles.scoreCircle,
-                { backgroundColor: isPassing ? '#DCFCE7' : '#FEF2F2' },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.scoreText,
-                  { color: isPassing ? '#16A34A' : '#DC2626' },
-                ]}
-              >
-                {finalScore}%
-              </Text>
-            </View>
-
-            <Text style={styles.resultTitle}>
-              {isPassing ? 'Selamat, Kuis Selesai!' : 'Kuis Telah Diselesaikan'}
-            </Text>
-            <Text style={styles.resultSubtitle}>
-              Nilai perolehan kamu adalah{' '}
-              <Text style={{ fontWeight: '700', color: '#0F172A' }}>
-                {finalScore}/100
-              </Text>
-              . Jawaban kamu telah tersimpan.
-            </Text>
-
-            <View style={styles.statsRow}>
-              <View style={styles.statBox}>
-                <Text style={styles.statValue}>
-                  {questions.filter((q) => {
-                    const sel = answers[q.id];
-                    const cor = q.options.find((o) => o.isCorrect);
-                    return sel && cor && sel === cor.id;
-                  }).length}
-                </Text>
-                <Text style={styles.statLabel}>Benar</Text>
-              </View>
-              <View style={styles.statDivider} />
-              <View style={styles.statBox}>
-                <Text style={styles.statValue}>
-                  {questions.length -
-                    questions.filter((q) => {
-                      const sel = answers[q.id];
-                      const cor = q.options.find((o) => o.isCorrect);
-                      return sel && cor && sel === cor.id;
-                    }).length}
-                </Text>
-                <Text style={styles.statLabel}>Salah</Text>
-              </View>
-              <View style={styles.statDivider} />
-              <View style={styles.statBox}>
-                <Text style={styles.statValue}>{questions.length}</Text>
-                <Text style={styles.statLabel}>Total Soal</Text>
-              </View>
-            </View>
-          </View>
-
-          {/* Review of Questions */}
-          <Text style={styles.sectionTitle}>Review Soal & Pembahasan</Text>
-
-          <View style={styles.reviewList}>
-            {questions.map((q, idx) => {
-              const selectedOptionId = answers[q.id];
-              const selectedOption = q.options.find((o) => o.id === selectedOptionId);
-              const correctOption = q.options.find((o) => o.isCorrect);
-              const isCorrect = selectedOptionId === correctOption?.id;
-
-              return (
-                <View
-                  key={q.id}
-                  style={[
-                    styles.reviewCard,
-                    {
-                      borderColor: isCorrect ? '#86EFAC' : '#FCA5A5',
-                      backgroundColor: isCorrect ? '#F0FDF4' : '#FEF2F2',
-                    },
-                  ]}
-                >
-                  <View style={styles.reviewCardHeader}>
-                    <View
-                      style={[
-                        styles.reviewBadge,
-                        {
-                          backgroundColor: isCorrect ? '#16A34A' : '#DC2626',
-                        },
-                      ]}
-                    >
-                      <Ionicons
-                        name={isCorrect ? 'checkmark' : 'close'}
-                        size={14}
-                        color="#FFFFFF"
-                      />
-                      <Text style={styles.reviewBadgeText}>
-                        Soal {idx + 1} • {isCorrect ? 'Benar' : 'Salah'}
-                      </Text>
-                    </View>
-                    <Text style={styles.reviewPoints}>
-                      {isCorrect ? `+${q.points}` : '0'} pts
-                    </Text>
-                  </View>
-
-                  <Text style={styles.reviewQuestionText}>{q.question_text}</Text>
-
-                  <View style={styles.reviewAnswersWrap}>
-                    <Text style={styles.reviewAnswerLabel}>
-                      Jawaban Kamu:{' '}
-                      <Text
-                        style={{
-                          fontWeight: '600',
-                          color: isCorrect ? '#15803D' : '#B91C1C',
-                        }}
-                      >
-                        {selectedOption
-                          ? `${selectedOption.optionLabel}. ${selectedOption.optionText}`
-                          : 'Tidak Dijawab'}
-                      </Text>
-                    </Text>
-
-                    {!isCorrect && correctOption && (
-                      <Text style={styles.reviewAnswerCorrect}>
-                        Kunci Jawaban:{' '}
-                        <Text style={{ fontWeight: '600' }}>
-                          {correctOption.optionLabel}. {correctOption.optionText}
-                        </Text>
-                      </Text>
-                    )}
-
-                    {q.explanation && (
-                      <Text style={styles.reviewExplanation}>
-                        💡 Pembahasan: {q.explanation}
-                      </Text>
-                    )}
-                  </View>
-                </View>
-              );
-            })}
-          </View>
-
-          {/* Action button */}
-          <TouchableOpacity
-            style={styles.finishBtn}
-            onPress={onBack}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.finishBtnText}>Kembali ke Daftar Kuis</Text>
+          <TouchableOpacity style={styles.backButton} onPress={onBack} activeOpacity={0.7}>
+            <ArrowLeft size={16} color="#475569" />
+            <Text style={styles.backButtonText}>{backLabel}</Text>
           </TouchableOpacity>
+
+          <View style={styles.card}>
+            <Text style={styles.introTitle}>{quizTitle}</Text>
+            <Text style={styles.introMeta}>
+              {questions.length} soal
+              {timed ? ` · ${timeLimitMins} menit` : ' · tanpa batas waktu'}
+            </Text>
+
+            {loadingDetail ? (
+              <View style={styles.loadingRow}>
+                <ActivityIndicator size="small" color="#2563EB" />
+                <Text style={styles.introBody}>Loading quiz...</Text>
+              </View>
+            ) : instructions?.trim() ? (
+              <Text style={styles.introBody}>{stripHtml(instructions)}</Text>
+            ) : (
+              <Text style={styles.introBody}>
+                Baca soal dengan saksama. Setelah mulai, waktu berjalan.
+              </Text>
+            )}
+
+            {error && <Text style={styles.errorText}>{error}</Text>}
+
+            <TouchableOpacity
+              style={[styles.startQuizBtn, (status === 'loading' || loadingDetail) && styles.btnDisabled]}
+              onPress={beginQuiz}
+              disabled={status === 'loading' || loadingDetail}
+              activeOpacity={0.85}
+            >
+              {status === 'loading' ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Text style={styles.startQuizBtnText}>Mulai kuis</Text>
+              )}
+            </TouchableOpacity>
+          </View>
         </ScrollView>
       </View>
     );
   }
 
-  // -------------------------------------------------------------
-  // ACTIVE QUIZ TAKING SCREEN
-  // -------------------------------------------------------------
+  const q = questions[currentQuestion];
+  if (!q) {
+    return (
+      <View style={styles.container}>
+        <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding }]}>
+          <TouchableOpacity style={styles.backButton} onPress={onBack} activeOpacity={0.7}>
+            <ArrowLeft size={16} color="#475569" />
+            <Text style={styles.backButtonText}>{backLabel}</Text>
+          </TouchableOpacity>
+          <View style={styles.card}>
+            <Text style={styles.introBody}>No questions available for this quiz.</Text>
+          </View>
+        </ScrollView>
+      </View>
+    );
+  }
+
+  const isMulti = q.question_type === 'multiple_choice_multi';
+  const showOptions = q.options && q.options.length > 0 && q.question_type !== 'essay';
+  const isLast = currentQuestion === questions.length - 1;
+
   return (
     <View style={styles.container}>
-      {/* Top Header */}
-      <View style={styles.header}>
-        <TouchableOpacity
-          onPress={() => setShowExitModal(true)}
-          style={styles.headerBackBtn}
-          accessibilityLabel="Tutup Kuis"
-        >
-          <Ionicons name="close" size={24} color="#0F172A" />
+      <ScrollView
+        ref={scrollRef}
+        style={styles.scroll}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding }]}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        <TouchableOpacity style={styles.backButton} onPress={onBack} activeOpacity={0.7}>
+          <ArrowLeft size={16} color="#475569" />
+          <Text style={styles.backButtonText}>{backLabel}</Text>
         </TouchableOpacity>
 
-        <View style={styles.headerCenter}>
-          <Text style={styles.headerTitle} numberOfLines={1}>
-            {quiz.title}
-          </Text>
-          <Text style={styles.headerSubtitle}>
-            Soal {currentIndex + 1} dari {questions.length}
-          </Text>
+        {/* Active Header + Timer Pill */}
+        <View style={styles.activeHeaderRow}>
+          <View style={{ flex: 1, marginRight: 12 }}>
+            <Text style={styles.activeTitle} numberOfLines={2}>
+              {quizTitle}
+            </Text>
+            <Text style={styles.activeSubtitle}>
+              Question {currentQuestion + 1} of {questions.length}
+            </Text>
+          </View>
+
+          {timed ? (
+            <View style={[styles.timerPill, timeLeft < 60 && styles.timerPillDanger]}>
+              <Text style={[styles.timerText, timeLeft < 60 && styles.timerTextDanger]}>
+                {formatTime(timeLeft)}
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.untimedPill}>
+              <Text style={styles.untimedText}>Tanpa batas waktu</Text>
+            </View>
+          )}
         </View>
 
-        {/* Countdown Badge */}
-        <View
-          style={[
-            styles.timerBadge,
-            {
-              backgroundColor: timeLeft < 120 ? '#FEE2E2' : '#EFF6FF',
-              borderColor: timeLeft < 120 ? '#FCA5A5' : '#BFDBFE',
-            },
-          ]}
-        >
-          <Ionicons
-            name="time-outline"
-            size={14}
-            color={timeLeft < 120 ? '#DC2626' : '#2563EB'}
-          />
-          <Text
-            style={[
-              styles.timerText,
-              { color: timeLeft < 120 ? '#DC2626' : '#2563EB' },
-            ]}
-          >
-            {formatTime(timeLeft)}
-          </Text>
-        </View>
-      </View>
-
-      {/* Horizontal Question Number Pills */}
-      <View style={styles.numberBar}>
+        {/* Question Stepper Pills (1, 2, 3...) */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.numberBarContent}
+          contentContainerStyle={styles.stepperRow}
+          style={styles.stepperScroll}
         >
-          {questions.map((_, i) => {
-            const isCurrent = i === currentIndex;
-            const isAnswered = answers[questions[i].id] !== undefined;
-
+          {questions.map((item, idx) => {
+            const isCurrent = idx === currentQuestion;
+            const isAnswered =
+              (answers[item.id] && answers[item.id].length > 0) ||
+              Boolean(textAnswers[item.id]?.trim());
             return (
               <TouchableOpacity
-                key={i}
-                onPress={() => setCurrentIndex(i)}
+                key={item.id ?? idx}
                 style={[
-                  styles.numPill,
-                  isCurrent && styles.numPillCurrent,
-                  !isCurrent && isAnswered && styles.numPillAnswered,
+                  styles.stepCircle,
+                  isAnswered && !isCurrent && styles.stepCircleAnswered,
+                  isCurrent && styles.stepCircleActive,
                 ]}
-                activeOpacity={0.7}
+                onPress={() => setCurrentQuestion(idx)}
+                activeOpacity={0.75}
               >
                 <Text
                   style={[
-                    styles.numPillText,
-                    isCurrent && styles.numPillTextCurrent,
-                    !isCurrent && isAnswered && styles.numPillTextAnswered,
+                    styles.stepCircleText,
+                    isAnswered && !isCurrent && styles.stepTextAnswered,
+                    isCurrent && styles.stepTextActive,
                   ]}
                 >
-                  {i + 1}
+                  {idx + 1}
                 </Text>
-                {!isCurrent && isAnswered && (
-                  <View style={styles.answeredDot} />
-                )}
               </TouchableOpacity>
             );
           })}
         </ScrollView>
-      </View>
 
-      {/* Main Question Card ScrollView */}
-      <ScrollView
-        ref={scrollRef}
-        style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.questionCard}>
-          {/* Question Metadata */}
-          <View style={styles.qMetaRow}>
-            <View style={styles.qTypePill}>
-              <Text style={styles.qTypePillText}>Multiple Choice</Text>
+        {/* Question Card */}
+        <View style={styles.card}>
+          <View style={styles.questionTopRow}>
+            <View style={styles.typeHintBadge}>
+              <Text style={styles.typeHintText}>
+                {TYPE_HINT[q.question_type] || q.question_type}
+              </Text>
             </View>
-            <Text style={styles.qPointsText}>{currentQ.points || 20} Poin</Text>
+            <Text style={styles.pointsText}>{Number(q.points || 0).toFixed(2)} pts</Text>
           </View>
 
-          {/* Question Text */}
-          <Text style={styles.questionText}>{currentQ.question_text}</Text>
+          <Text style={styles.questionPrompt}>
+            {stripHtml(q.question_text)}
+          </Text>
 
-          {/* Options List */}
-          <View style={styles.optionsList}>
-            {currentQ.options.map((opt) => {
-              const isSelected = answers[currentQ.id] === opt.id;
-
-              return (
-                <TouchableOpacity
-                  key={opt.id}
-                  style={[
-                    styles.optionItem,
-                    isSelected && styles.optionItemSelected,
-                  ]}
-                  onPress={() => handleSelectOption(currentQ.id, opt.id)}
-                  activeOpacity={0.8}
-                >
-                  <View
-                    style={[
-                      styles.optionRadio,
-                      isSelected && styles.optionRadioSelected,
-                    ]}
+          {showOptions ? (
+            <View style={styles.optionsList}>
+              {isMulti && (
+                <Text style={styles.multiHint}>Pilih semua yang benar.</Text>
+              )}
+              {q.options.map((opt) => {
+                const selected = Boolean(answers[q.id]?.includes(opt.id));
+                return (
+                  <TouchableOpacity
+                    key={opt.id}
+                    style={[styles.optionBtn, selected && styles.optionBtnSelected]}
+                    onPress={() => handleOptionSelect(q.id, opt.id, isMulti)}
+                    activeOpacity={0.75}
                   >
-                    <Text
-                      style={[
-                        styles.optionLabel,
-                        isSelected && styles.optionLabelSelected,
-                      ]}
-                    >
-                      {opt.optionLabel}
+                    <Text style={styles.optionIndicator}>
+                      {isMulti ? (selected ? '☑' : '☐') : selected ? '●' : '○'}
                     </Text>
-                  </View>
+                    <Text style={styles.optionText}>
+                      <Text style={styles.optionLabelPrefix}>{opt.optionLabel}. </Text>
+                      {opt.optionText}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          ) : (
+            <TextInput
+              style={styles.essayInput}
+              value={textAnswers[q.id] || ''}
+              onChangeText={(txt) => handleTextAnswer(q.id, txt)}
+              placeholder="Tulis jawaban..."
+              placeholderTextColor="#94A3B8"
+              multiline
+              textAlignVertical="top"
+            />
+          )}
+        </View>
 
-                  <Text
-                    style={[
-                      styles.optionText,
-                      isSelected && styles.optionTextSelected,
-                    ]}
-                  >
-                    {opt.optionText}
-                  </Text>
+        {error && <Text style={styles.errorText}>{error}</Text>}
 
-                  {isSelected && (
-                    <Ionicons
-                      name="checkmark-circle"
-                      size={20}
-                      color="#2563EB"
-                      style={styles.checkIcon}
-                    />
-                  )}
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+        {/* Bottom Navigation Row: Previous | Next / Submit Quiz */}
+        <View style={styles.navRow}>
+          <TouchableOpacity
+            style={[styles.prevBtn, currentQuestion === 0 && styles.btnDisabled]}
+            onPress={() => setCurrentQuestion((c) => Math.max(0, c - 1))}
+            disabled={currentQuestion === 0}
+            activeOpacity={0.75}
+          >
+            <Text style={[styles.prevBtnText, currentQuestion === 0 && styles.prevBtnTextDisabled]}>
+              Previous
+            </Text>
+          </TouchableOpacity>
+
+          {!isLast ? (
+            <TouchableOpacity
+              style={styles.nextBtn}
+              onPress={() => setCurrentQuestion((c) => Math.min(questions.length - 1, c + 1))}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.nextBtnText}>Next</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              style={[styles.submitBtn, submitting && styles.btnDisabled]}
+              onPress={() => handleSubmit(false)}
+              disabled={submitting}
+              activeOpacity={0.85}
+            >
+              {submitting ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Text style={styles.submitBtnText}>Submit Quiz</Text>
+              )}
+            </TouchableOpacity>
+          )}
         </View>
       </ScrollView>
-
-      {/* Bottom Sticky Action Bar */}
-      <View style={styles.bottomBar}>
-        <TouchableOpacity
-          style={[styles.navBtn, currentIndex === 0 && styles.navBtnDisabled]}
-          onPress={() => setCurrentIndex((prev) => Math.max(0, prev - 1))}
-          disabled={currentIndex === 0}
-          activeOpacity={0.7}
-        >
-          <Ionicons
-            name="chevron-back"
-            size={18}
-            color={currentIndex === 0 ? '#94A3B8' : '#0F172A'}
-          />
-          <Text
-            style={[
-              styles.navBtnText,
-              currentIndex === 0 && styles.navBtnTextDisabled,
-            ]}
-          >
-            Sebelumnya
-          </Text>
-        </TouchableOpacity>
-
-        {currentIndex < questions.length - 1 ? (
-          <TouchableOpacity
-            style={styles.nextBtn}
-            onPress={() => setCurrentIndex((prev) => prev + 1)}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.nextBtnText}>Berikutnya</Text>
-            <Ionicons name="chevron-forward" size={18} color="#FFFFFF" />
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity
-            style={styles.submitBtn}
-            onPress={() => setShowConfirmModal(true)}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.submitBtnText}>Kumpulkan Kuis</Text>
-            <Ionicons name="send" size={16} color="#FFFFFF" />
-          </TouchableOpacity>
-        )}
-      </View>
-
-      {/* Confirmation Submit Modal */}
-      <Modal
-        visible={showConfirmModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowConfirmModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalIconWrap}>
-              <Ionicons name="help-circle-outline" size={32} color="#2563EB" />
-            </View>
-
-            <Text style={styles.modalTitle}>Kumpulkan Kuis Sekarang?</Text>
-            <Text style={styles.modalDesc}>
-              Kamu telah menjawab{' '}
-              <Text style={{ fontWeight: '700', color: '#0F172A' }}>
-                {answeredCount} dari {questions.length}
-              </Text>{' '}
-              soal. Setelah dikumpulkan, kamu tidak dapat mengubah jawaban lagi.
-            </Text>
-
-            <TouchableOpacity
-              style={styles.modalConfirmBtn}
-              onPress={handleSubmit}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.modalConfirmBtnText}>Ya, Kumpulkan</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.modalCancelBtn}
-              onPress={() => setShowConfirmModal(false)}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.modalCancelBtnText}>Periksa Kembali</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Exit Confirmation Modal */}
-      <Modal
-        visible={showExitModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowExitModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <View style={[styles.modalIconWrap, { backgroundColor: '#FEE2E2' }]}>
-              <Ionicons name="alert-circle-outline" size={32} color="#DC2626" />
-            </View>
-
-            <Text style={styles.modalTitle}>Keluar dari Kuis?</Text>
-            <Text style={styles.modalDesc}>
-              Kuis sedang berlangsung. Waktu akan terus berjalan jika kamu keluar dari layar ini.
-            </Text>
-
-            <TouchableOpacity
-              style={[styles.modalConfirmBtn, { backgroundColor: '#DC2626' }]}
-              onPress={() => {
-                setShowExitModal(false);
-                onBack();
-              }}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.modalConfirmBtnText}>Keluar Kuis</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.modalCancelBtn}
-              onPress={() => setShowExitModal(false)}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.modalCancelBtnText}>Lanjutkan Kuis</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
+  container: { flex: 1, backgroundColor: '#F8FAFC' },
+  scroll: { flex: 1 },
+  scrollContent: { paddingHorizontal: 16, paddingTop: 12 },
+  backButton: { flexDirection: 'row', alignItems: 'center', marginBottom: 16, alignSelf: 'flex-start' },
+  backButtonText: { fontFamily: FONTS.medium, fontSize: 14, color: '#475569', marginLeft: 6 },
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 20,
+    ...SHADOWS.sm,
   },
-  header: {
+  introTitle: { fontFamily: FONTS.title, fontSize: 18, fontWeight: '700', color: '#0F172A' },
+  introMeta: { fontFamily: FONTS.regular, fontSize: 14, color: '#475569', marginTop: 8 },
+  introBody: { fontFamily: FONTS.regular, fontSize: 14, color: '#475569', marginTop: 14, lineHeight: 20 },
+  loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14 },
+  startQuizBtn: {
+    alignSelf: 'flex-start',
+    marginTop: 20,
+    backgroundColor: '#2563EB',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 8,
+  },
+  startQuizBtnText: { fontFamily: FONTS.semiBold, fontSize: 14, color: '#FFFFFF' },
+  activeHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    marginBottom: 16,
   },
-  headerBackBtn: {
-    padding: 6,
-    borderRadius: 8,
+  activeTitle: { fontFamily: FONTS.title, fontSize: 18, fontWeight: '700', color: '#0F172A' },
+  activeSubtitle: { fontFamily: FONTS.regular, fontSize: 13.5, color: '#475569', marginTop: 2 },
+  timerPill: {
+    backgroundColor: '#DBEAFE',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 9999,
   },
-  headerCenter: {
-    flex: 1,
-    marginHorizontal: 12,
-  },
-  headerTitle: {
-    fontFamily: FONTS.titleSemiBold,
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  headerSubtitle: {
-    fontFamily: FONTS.regular,
-    fontSize: 12,
-    color: '#64748B',
-    marginTop: 1,
-  },
-  timerBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  timerPillDanger: { backgroundColor: '#FEE2E2' },
+  timerText: { fontFamily: FONTS.semiBold, fontSize: 14, color: '#1E40AF' },
+  timerTextDanger: { color: '#991B1B' },
+  untimedPill: {
+    backgroundColor: '#F3F4F6',
     paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 20,
-    borderWidth: 1,
-    gap: 4,
+    paddingVertical: 4,
+    borderRadius: 9999,
   },
-  timerText: {
-    fontFamily: FONTS.semiBold,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  numberBar: {
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
-    paddingVertical: 10,
-  },
-  numberBarContent: {
-    paddingHorizontal: 16,
-    gap: 8,
-  },
-  numPill: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#F1F5F9',
+  untimedText: { fontFamily: FONTS.medium, fontSize: 12, color: '#1F2937' },
+  stepperScroll: { marginBottom: 16 },
+  stepperRow: { flexDirection: 'row', gap: 8, paddingVertical: 2 },
+  stepCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F3F4F6',
     alignItems: 'center',
     justifyContent: 'center',
-    position: 'relative',
   },
-  numPillCurrent: {
-    backgroundColor: '#2563EB',
-  },
-  numPillAnswered: {
-    backgroundColor: '#DCFCE7',
-    borderWidth: 1,
-    borderColor: '#86EFAC',
-  },
-  numPillText: {
-    fontFamily: FONTS.medium,
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#475569',
-  },
-  numPillTextCurrent: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-  },
-  numPillTextAnswered: {
-    color: '#15803D',
-    fontWeight: '700',
-  },
-  answeredDot: {
-    position: 'absolute',
-    top: 3,
-    right: 3,
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#16A34A',
-  },
-  scroll: {
-    flex: 1,
-  },
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 24,
-  },
-  questionCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    ...SHADOWS.sm,
-  },
-  qMetaRow: {
+  stepCircleAnswered: { backgroundColor: '#DCFCE7' },
+  stepCircleActive: { backgroundColor: '#2563EB' },
+  stepCircleText: { fontFamily: FONTS.medium, fontSize: 12, color: '#4B5563' },
+  stepTextAnswered: { color: '#166534' },
+  stepTextActive: { color: '#FFFFFF' },
+  questionTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 14,
   },
-  qTypePill: {
-    backgroundColor: '#F1F5F9',
+  typeHintBadge: {
+    backgroundColor: '#F3F4F6',
     paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  qTypePillText: {
-    fontFamily: FONTS.medium,
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#475569',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  qPointsText: {
-    fontFamily: FONTS.semiBold,
-    fontSize: 12,
-    color: '#64748B',
-    fontWeight: '600',
-  },
-  questionText: {
-    fontFamily: FONTS.titleSemiBold,
-    fontSize: 16,
-    lineHeight: 24,
-    fontWeight: '700',
-    color: '#0F172A',
-    marginBottom: 20,
-  },
-  optionsList: {
-    gap: 12,
-  },
-  optionItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    backgroundColor: '#FFFFFF',
-  },
-  optionItemSelected: {
-    borderColor: '#2563EB',
-    backgroundColor: '#EFF6FF',
-  },
-  optionRadio: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: '#F1F5F9',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  optionRadioSelected: {
-    backgroundColor: '#2563EB',
-  },
-  optionLabel: {
-    fontFamily: FONTS.semiBold,
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#475569',
-  },
-  optionLabelSelected: {
-    color: '#FFFFFF',
-  },
-  optionText: {
-    flex: 1,
-    fontFamily: FONTS.regular,
-    fontSize: 14,
-    color: '#334155',
-    lineHeight: 20,
-  },
-  optionTextSelected: {
-    fontWeight: '600',
-    color: '#1E40AF',
-  },
-  checkIcon: {
-    marginLeft: 8,
-  },
-  bottomBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
-  },
-  navBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    backgroundColor: '#FFFFFF',
-    gap: 4,
-  },
-  navBtnDisabled: {
-    opacity: 0.45,
-    borderColor: '#CBD5E1',
-  },
-  navBtnText: {
-    fontFamily: FONTS.medium,
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#0F172A',
-  },
-  navBtnTextDisabled: {
-    color: '#94A3B8',
-  },
-  nextBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-    borderRadius: 10,
-    backgroundColor: '#2563EB',
-    gap: 4,
-  },
-  nextBtnText: {
-    fontFamily: FONTS.semiBold,
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-  submitBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-    borderRadius: 10,
-    backgroundColor: '#16A34A',
-    gap: 6,
-  },
-  submitBtnText: {
-    fontFamily: FONTS.semiBold,
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 24,
-  },
-  modalCard: {
-    width: '100%',
-    maxWidth: 340,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 24,
-    alignItems: 'center',
-    ...SHADOWS.md,
-  },
-  modalIconWrap: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: '#EFF6FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  modalTitle: {
-    fontFamily: FONTS.titleSemiBold,
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#0F172A',
-    textAlign: 'center',
-    marginBottom: 8,
-  },
-  modalDesc: {
-    fontFamily: FONTS.regular,
-    fontSize: 13.5,
-    lineHeight: 20,
-    color: '#64748B',
-    textAlign: 'center',
-    marginBottom: 20,
-  },
-  modalConfirmBtn: {
-    width: '100%',
-    height: 44,
-    borderRadius: 10,
-    backgroundColor: '#2563EB',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 8,
-  },
-  modalConfirmBtnText: {
-    fontFamily: FONTS.semiBold,
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-  modalCancelBtn: {
-    width: '100%',
-    height: 44,
-    borderRadius: 10,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalCancelBtnText: {
-    fontFamily: FONTS.medium,
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#475569',
-  },
-  resultScrollContent: {
-    padding: 16,
-    paddingBottom: 40,
-  },
-  resultCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 24,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    marginBottom: 24,
-    ...SHADOWS.sm,
-  },
-  scoreCircle: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  scoreText: {
-    fontFamily: FONTS.titleSemiBold,
-    fontSize: 28,
-    fontWeight: '800',
-  },
-  resultTitle: {
-    fontFamily: FONTS.titleSemiBold,
-    fontSize: 19,
-    fontWeight: '700',
-    color: '#0F172A',
-    marginBottom: 6,
-  },
-  resultSubtitle: {
-    fontFamily: FONTS.regular,
-    fontSize: 13.5,
-    lineHeight: 20,
-    color: '#64748B',
-    textAlign: 'center',
-    marginBottom: 20,
-  },
-  statsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    width: '100%',
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
-  },
-  statBox: {
-    alignItems: 'center',
-  },
-  statValue: {
-    fontFamily: FONTS.titleSemiBold,
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  statLabel: {
-    fontFamily: FONTS.regular,
-    fontSize: 12,
-    color: '#64748B',
-    marginTop: 2,
-  },
-  statDivider: {
-    width: 1,
-    height: 28,
-    backgroundColor: '#E2E8F0',
-  },
-  sectionTitle: {
-    fontFamily: FONTS.titleSemiBold,
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0F172A',
-    marginBottom: 12,
-  },
-  reviewList: {
-    gap: 12,
-    marginBottom: 24,
-  },
-  reviewCard: {
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 16,
-  },
-  reviewCardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  reviewBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 8,
-    gap: 4,
+    borderRadius: 9999,
   },
-  reviewBadgeText: {
-    fontFamily: FONTS.semiBold,
-    fontSize: 11,
-    color: '#FFFFFF',
-    fontWeight: '700',
-  },
-  reviewPoints: {
-    fontFamily: FONTS.semiBold,
-    fontSize: 12,
-    color: '#475569',
-    fontWeight: '600',
-  },
-  reviewQuestionText: {
+  typeHintText: { fontFamily: FONTS.medium, fontSize: 12, color: '#1F2937' },
+  pointsText: { fontFamily: FONTS.regular, fontSize: 12, color: '#475569' },
+  questionPrompt: {
     fontFamily: FONTS.medium,
-    fontSize: 14,
-    lineHeight: 21,
+    fontSize: 15,
     color: '#0F172A',
-    marginBottom: 10,
-    fontWeight: '600',
+    lineHeight: 22,
+    marginBottom: 18,
   },
-  reviewAnswersWrap: {
-    gap: 4,
+  optionsList: { gap: 10 },
+  multiHint: { fontFamily: FONTS.regular, fontSize: 13, color: '#475569', marginBottom: 4 },
+  optionBtn: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    padding: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
   },
-  reviewAnswerLabel: {
-    fontSize: 12.5,
-    color: '#475569',
-  },
-  reviewAnswerCorrect: {
-    fontSize: 12.5,
-    color: '#15803D',
-  },
-  reviewExplanation: {
-    fontSize: 12,
-    color: '#64748B',
-    marginTop: 6,
-    fontStyle: 'italic',
-  },
-  finishBtn: {
-    backgroundColor: '#2563EB',
-    height: 48,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  finishBtnText: {
-    fontFamily: FONTS.semiBold,
+  optionBtnSelected: { borderColor: '#2563EB', backgroundColor: '#EFF6FF' },
+  optionIndicator: { fontSize: 14, color: '#0F172A', marginTop: 1 },
+  optionText: { flex: 1, fontFamily: FONTS.regular, fontSize: 14, color: '#0F172A', lineHeight: 20 },
+  optionLabelPrefix: { fontFamily: FONTS.medium, fontWeight: '500' },
+  essayInput: {
+    minHeight: 120,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 8,
+    padding: 12,
+    fontFamily: FONTS.regular,
     fontSize: 14,
-    fontWeight: '700',
-    color: '#FFFFFF',
+    color: '#0F172A',
+    backgroundColor: '#FFFFFF',
   },
+  errorText: { fontFamily: FONTS.regular, fontSize: 13, color: '#DC2626', marginTop: 12 },
+  navRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 20,
+  },
+  prevBtn: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  prevBtnText: { fontFamily: FONTS.medium, fontSize: 14, color: '#0F172A' },
+  prevBtnTextDisabled: { color: '#94A3B8' },
+  nextBtn: {
+    backgroundColor: '#2563EB',
+    borderRadius: 8,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+  },
+  nextBtnText: { fontFamily: FONTS.semiBold, fontSize: 14, color: '#FFFFFF' },
+  submitBtn: {
+    backgroundColor: '#16A34A',
+    borderRadius: 8,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+  },
+  submitBtnText: { fontFamily: FONTS.semiBold, fontSize: 14, color: '#FFFFFF' },
+  btnDisabled: { opacity: 0.5 },
 });
 
 export default QuizTakingScreen;

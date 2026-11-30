@@ -28,6 +28,14 @@ interface UploadedFileItem {
   url: string;
   name: string;
   size: number;
+  mimeType?: string;
+}
+
+const DEFAULT_MAX_FILE_SIZE_MB = 10;
+const DEFAULT_ALLOWED_EXTENSIONS = '.pdf,.doc,.docx,.jpg,.jpeg,.png,.mp4,.zip,.pptx,.xlsx';
+
+function normalizeText(value: string | null | undefined): string {
+  return (value || '').replace(/\\n/g, '\n').trim();
 }
 
 interface AssignmentDetailViewProps {
@@ -49,6 +57,9 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
   const [files, setFiles] = useState<UploadedFileItem[]>([]);
   const [isUploading, setIsUploading] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [isSubmitSuccess, setIsSubmitSuccess] = useState<boolean>(false);
+  const [wasResubmitOnSuccess, setWasResubmitOnSuccess] = useState<boolean>(false);
+  const [lastSubmittedAt, setLastSubmittedAt] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const scrollRef = useRef<any>(null);
@@ -61,18 +72,27 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
       setDetailData(res);
       if (res?.submission) {
         setSubmissionText(res.submission.submission_text || '');
-        if (res.submission.submission_url) {
-          const loadedFiles: UploadedFileItem[] = res.submission.submission_url
-            .split(',')
-            .map((urlStr: string, idx: number) => {
-              const clean = urlStr.trim();
-              const name = decodeURIComponent(
-                clean.split('/').pop()?.replace(/^\d+-/, '') || `File ${idx + 1}`
-              );
-              return { url: clean, name, size: 0 };
-            });
-          setFiles(loadedFiles);
-        }
+      }
+      if (res?.files && res.files.length > 0) {
+        setFiles(
+          res.files.map((f) => ({
+            url: f.file_path,
+            name: f.file_name || 'File',
+            size: f.file_size_bytes || 0,
+            mimeType: f.mime_type || undefined,
+          }))
+        );
+      } else if (res?.submission?.submission_url) {
+        const loadedFiles: UploadedFileItem[] = res.submission.submission_url
+          .split(',')
+          .map((urlStr: string, idx: number) => {
+            const clean = urlStr.trim();
+            const name = decodeURIComponent(
+              clean.split('/').pop()?.replace(/^\d+-/, '') || `File ${idx + 1}`
+            );
+            return { url: clean, name, size: 0 };
+          });
+        setFiles(loadedFiles);
       }
     } catch (err: any) {
       console.error('Failed to load assignment detail:', err);
@@ -89,13 +109,37 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
   const assignment = detailData?.assignment || initialAssignment;
   const submission = detailData?.submission;
 
-  // Real date & deadline logic matching Web LMS
+  // Real date, late policy & file rules matching Web LMS
+  const latePolicy = (assignment.late_policy as 'accept' | 'penalty' | 'reject' | undefined) ?? 'accept';
   const isBeforeDeadline = assignment.due_date
     ? new Date(assignment.due_date) >= new Date()
     : true;
   const isExpired = !isBeforeDeadline;
   const isGraded = submission?.status === 'graded' || assignment.status === 'graded';
-  const canResubmit = Boolean(submission && !isGraded && isBeforeDeadline);
+  const canSubmitWhenLate = isExpired && latePolicy !== 'reject';
+  const canResubmit = Boolean(submission && !isGraded && (isBeforeDeadline || canSubmitWhenLate));
+  const isClosed = isExpired && latePolicy === 'reject';
+
+  const instructions = normalizeText(assignment.instructions);
+  const description = normalizeText(assignment.description);
+  const showOverview = Boolean(description && description !== instructions);
+
+  const maxFileSizeMB =
+    assignment.max_file_size_mb && Number(assignment.max_file_size_mb) > 0
+      ? Number(assignment.max_file_size_mb)
+      : DEFAULT_MAX_FILE_SIZE_MB;
+  const acceptExtensions = assignment.allowed_file_types?.trim()
+    ? assignment.allowed_file_types
+        .split(/[,;\s]+/)
+        .map((part) => {
+          const t = part.trim();
+          if (!t) return '';
+          return t.startsWith('.') ? t.toLowerCase() : `.${t.toLowerCase()}`;
+        })
+        .filter(Boolean)
+        .join(',')
+    : DEFAULT_ALLOWED_EXTENSIONS;
+  const acceptedTypesDisplay = acceptExtensions.replace(/\./g, '').replace(/,/g, ', ').toUpperCase();
 
   // Formatting helpers matching Web LMS
   const formatDetailDate = (dateStr: string | null | undefined) => {
@@ -170,14 +214,28 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
         return;
       }
 
-      const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB matching Web LMS
+      const maxFileSizeBytes = maxFileSizeMB * 1024 * 1024;
+      const allowedExtSet = new Set(
+        acceptExtensions.split(',').map((ext) => ext.trim().toLowerCase()).filter(Boolean)
+      );
 
       for (const asset of result.assets) {
-        if (asset.size && asset.size > MAX_FILE_SIZE_BYTES) {
+        if (asset.size && asset.size > maxFileSizeBytes) {
           setErrorMessage(
-            `"${asset.name}" exceeds the 10MB limit. Please choose a smaller file.`
+            `"${asset.name}" exceeds the ${maxFileSizeMB}MB limit. Please choose a smaller file.`
           );
           continue;
+        }
+
+        if (assignment.allowed_file_types?.trim() && asset.name) {
+          const dotIdx = asset.name.lastIndexOf('.');
+          const ext = dotIdx >= 0 ? asset.name.slice(dotIdx).toLowerCase() : '';
+          if (!ext || !allowedExtSet.has(ext)) {
+            setErrorMessage(
+              `"${asset.name}" is not an accepted file type (${acceptedTypesDisplay}).`
+            );
+            continue;
+          }
         }
 
         setIsUploading(true);
@@ -190,6 +248,10 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
             type: asset.mimeType || 'application/octet-stream',
           } as any);
           formData.append('folder', 'submissions');
+          formData.append('max_file_size_mb', String(maxFileSizeMB));
+          if (assignment.allowed_file_types?.trim()) {
+            formData.append('allowed_file_types', assignment.allowed_file_types.trim());
+          }
 
           const res = await api.upload.uploadFile(formData);
           setFiles((prev) => [
@@ -198,6 +260,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
               url: res.url,
               name: asset.name,
               size: asset.size || 0,
+              mimeType: asset.mimeType || undefined,
             },
           ]);
         } catch (err: any) {
@@ -236,8 +299,20 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
       await api.assignments.submit(assignment.id, {
         submissionText: submissionText.trim() || undefined,
         submissionUrl: fileUrls.length > 0 ? fileUrls.join(',') : undefined,
+        files:
+          files.length > 0
+            ? files.map((f) => ({
+                url: f.url,
+                fileName: f.name,
+                size: f.size > 0 ? f.size : undefined,
+                mimeType: f.mimeType,
+              }))
+            : undefined,
       });
 
+      setWasResubmitOnSuccess(canResubmit);
+      setLastSubmittedAt(new Date().toLocaleString());
+      setIsSubmitSuccess(true);
       setToastMessage(
         canResubmit
           ? 'Assignment successfully resubmitted!'
@@ -264,6 +339,23 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
       : assignment.submission_score != null
         ? assignment.submission_score
         : null;
+  const feedbackText = submission?.feedback != null ? String(submission.feedback).trim() : '';
+
+  const readOnlyFiles: Array<{ url: string; name: string }> =
+    detailData?.files && detailData.files.length > 0
+      ? detailData.files.map((f) => ({
+          url: f.file_path,
+          name: f.file_name || 'File',
+        }))
+      : submission?.submission_url
+        ? submission.submission_url.split(',').map((urlStr: string, idx: number) => {
+            const clean = urlStr.trim();
+            const fileName = decodeURIComponent(
+              clean.split('/').pop()?.replace(/^\d+-/, '') || `File ${idx + 1}`
+            );
+            return { url: clean, name: fileName };
+          })
+        : [];
 
   const currentStatus = isGraded
     ? 'graded'
@@ -349,13 +441,68 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
             <View style={styles.card}>
               <Text style={styles.cardSectionTitle}>Instructions</Text>
               <Text style={styles.instructionsText}>
-                {(assignment.description || 'No instructions provided.').replace(/\\n/g, '\n')}
+                {instructions || 'No instructions provided.'}
               </Text>
             </View>
 
+            {showOverview && (
+              <View style={styles.card}>
+                <Text style={styles.cardSectionTitle}>Overview</Text>
+                <Text style={styles.instructionsText}>{description}</Text>
+              </View>
+            )}
+
             {/* 4. Card: Submission Area matching Web LMS logic */}
-            {isExpired && !submission ? (
-              /* Case 4A: Deadline Passed & Not Submitted */
+            {isSubmitSuccess ? (
+              /* Post-Submit Confirmation Card matching Web submission-form.tsx */
+              <View style={styles.card}>
+                <View style={styles.expiredBox}>
+                  <View style={styles.successIconCircle}>
+                    <FileText size={20} color="#16A34A" strokeWidth={2} />
+                  </View>
+                  <Text style={styles.expiredTitle}>
+                    {wasResubmitOnSuccess ? 'Resubmitted Successfully!' : 'Submitted Successfully!'}
+                  </Text>
+                  <Text style={styles.expiredDesc}>
+                    Your assignment has been submitted for review.
+                  </Text>
+                  {lastSubmittedAt && (
+                    <Text style={styles.successTimestamp}>Submitted at: {lastSubmittedAt}</Text>
+                  )}
+                </View>
+
+                {files.length > 0 && (
+                  <View style={styles.successFilesSection}>
+                    <Text style={styles.filesSectionLabel}>Uploaded Files:</Text>
+                    {files.map((file, idx) => (
+                      <TouchableOpacity
+                        key={idx}
+                        onPress={() => handleOpenUrl(file.url)}
+                        style={styles.fileRow}
+                        activeOpacity={0.7}
+                      >
+                        <FileText size={16} color="#2563EB" strokeWidth={2} />
+                        <Text style={styles.fileNameText} numberOfLines={1}>
+                          {file.name}
+                        </Text>
+                        <Text style={styles.downloadHint}>Download ↓</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                )}
+
+                {canResubmit && (
+                  <TouchableOpacity
+                    onPress={() => setIsSubmitSuccess(false)}
+                    style={styles.editAgainBtn}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.editAgainBtnText}>Edit Submission</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            ) : isClosed && !submission ? (
+              /* Case 4A: Deadline Passed & Reject Late Policy */
               <View style={styles.card}>
                 <View style={styles.expiredBox}>
                   <View style={styles.expiredIconCircle}>
@@ -368,7 +515,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
                 </View>
               </View>
             ) : submission && !canResubmit ? (
-              /* Case 4B: Already Submitted & Locked (Graded or Past Deadline) */
+              /* Case 4B: Already Submitted & Locked (Graded or Reject Late Policy) */
               <View style={styles.card}>
                 <Text style={styles.cardSectionTitle}>Your Submission</Text>
                 <View style={styles.submissionReadOnlyWrap}>
@@ -380,29 +527,23 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
                     </View>
                   ) : null}
 
-                  {submission.submission_url ? (
+                  {readOnlyFiles.length > 0 ? (
                     <View style={styles.uploadedFilesWrap}>
                       <Text style={styles.filesSectionLabel}>Uploaded Files:</Text>
-                      {submission.submission_url.split(',').map((urlStr: string, idx: number) => {
-                        const clean = urlStr.trim();
-                        const fileName = decodeURIComponent(
-                          clean.split('/').pop()?.replace(/^\d+-/, '') || `File ${idx + 1}`
-                        );
-                        return (
-                          <TouchableOpacity
-                            key={idx}
-                            onPress={() => handleOpenUrl(clean)}
-                            style={styles.fileRow}
-                            activeOpacity={0.7}
-                          >
-                            <FileText size={16} color="#2563EB" strokeWidth={2} />
-                            <Text style={styles.fileNameText} numberOfLines={1}>
-                              {fileName}
-                            </Text>
-                            <Text style={styles.downloadHint}>Download ↓</Text>
-                          </TouchableOpacity>
-                        );
-                      })}
+                      {readOnlyFiles.map((file, idx) => (
+                        <TouchableOpacity
+                          key={idx}
+                          onPress={() => handleOpenUrl(file.url)}
+                          style={styles.fileRow}
+                          activeOpacity={0.7}
+                        >
+                          <FileText size={16} color="#2563EB" strokeWidth={2} />
+                          <Text style={styles.fileNameText} numberOfLines={1}>
+                            {file.name}
+                          </Text>
+                          <Text style={styles.downloadHint}>Download ↓</Text>
+                        </TouchableOpacity>
+                      ))}
                     </View>
                   ) : null}
 
@@ -433,6 +574,11 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
                 <Text style={styles.cardSectionTitle}>
                   {canResubmit ? 'Edit & Resubmit' : 'Submit Your Work'}
                 </Text>
+                {isExpired && latePolicy !== 'reject' && (
+                  <Text style={styles.lateAcceptedNotice}>
+                    Past due — late submissions are still accepted for this assignment.
+                  </Text>
+                )}
                 {canResubmit && (
                   <Text style={styles.resubmitNotice}>
                     You can update your submission before the deadline.
@@ -470,9 +616,15 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
                       {files.map((file, index) => (
                         <View key={index} style={styles.selectedFileItem}>
                           <FileText size={16} color="#2563EB" strokeWidth={2} />
-                          <Text style={styles.selectedFileName} numberOfLines={1}>
-                            {file.name}
-                          </Text>
+                          <TouchableOpacity
+                            style={{ flex: 1 }}
+                            onPress={() => handleOpenUrl(file.url)}
+                            activeOpacity={0.7}
+                          >
+                            <Text style={styles.selectedFileName} numberOfLines={1}>
+                              {file.name}
+                            </Text>
+                          </TouchableOpacity>
                           {file.size > 0 && (
                             <Text style={styles.selectedFileSize}>
                               {(file.size / 1024 / 1024).toFixed(1)}MB
@@ -512,7 +664,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
                   </TouchableOpacity>
 
                   <Text style={styles.uploadHelperText}>
-                    Max 10MB per file. Accepted: PDF, DOC, DOCX, JPG, PNG, MP4, ZIP, PPTX, XLSX.
+                    Max {maxFileSizeMB}MB per file. Accepted: {acceptedTypesDisplay}.
                   </Text>
                 </View>
 
@@ -551,19 +703,23 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
               </View>
             )}
 
-            {/* 5. Card: Feedback & Score (Shown if Graded) */}
-            {finalScore != null && (
+            {/* 5. Card: Feedback & Score (Shown if score or written feedback exists) */}
+            {(finalScore != null || feedbackText.length > 0) && (
               <View style={styles.card}>
                 <Text style={styles.cardSectionTitle}>Feedback</Text>
-                <View style={styles.scoreRow}>
-                  <Text style={styles.scoreNumber}>{formatScoreDisplay(finalScore)}</Text>
-                  <Text style={styles.scoreDenominator}>
-                    / {assignment.max_score || 100}
-                  </Text>
-                </View>
-                {submission?.feedback ? (
-                  <Text style={styles.feedbackText}>{submission.feedback}</Text>
-                ) : null}
+                {finalScore != null && (
+                  <View style={styles.scoreRow}>
+                    <Text style={styles.scoreNumber}>{formatScoreDisplay(finalScore)}</Text>
+                    <Text style={styles.scoreDenominator}>
+                      / {assignment.max_score || 100}
+                    </Text>
+                  </View>
+                )}
+                {feedbackText ? (
+                  <Text style={styles.feedbackText}>{feedbackText}</Text>
+                ) : (
+                  <Text style={styles.resubmitNotice}>No written feedback yet.</Text>
+                )}
               </View>
             )}
 
@@ -586,12 +742,14 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
                   </View>
                 ) : null}
 
-                <View style={styles.detailItem}>
-                  <Text style={styles.detailDt}>Max Score</Text>
-                  <Text style={styles.detailDd}>
-                    {assignment.max_score || 100}
-                  </Text>
-                </View>
+                {assignment.max_score != null ? (
+                  <View style={styles.detailItem}>
+                    <Text style={styles.detailDt}>Max Score</Text>
+                    <Text style={styles.detailDd}>
+                      {assignment.max_score}
+                    </Text>
+                  </View>
+                ) : null}
 
                 {assignment.assignment_type ? (
                   <View style={styles.detailItem}>
@@ -766,6 +924,50 @@ const styles = StyleSheet.create({
     color: '#475569',
     marginTop: -8,
     marginBottom: 14,
+  },
+  lateAcceptedNotice: {
+    fontFamily: FONTS.medium,
+    fontSize: 12,
+    color: '#B45309',
+    marginTop: -6,
+    marginBottom: 10,
+  },
+  successIconCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#DCFCE7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  successTimestamp: {
+    fontFamily: FONTS.regular,
+    fontSize: 12,
+    color: '#94A3B8',
+    marginTop: 4,
+  },
+  successFilesSection: {
+    marginTop: 14,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+    gap: 8,
+  },
+  editAgainBtn: {
+    marginTop: 14,
+    alignSelf: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+  },
+  editAgainBtnText: {
+    fontFamily: FONTS.medium,
+    fontSize: 13,
+    color: '#2563EB',
   },
   formGroup: {
     marginBottom: 16,

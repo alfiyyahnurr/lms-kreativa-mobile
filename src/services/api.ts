@@ -677,17 +677,41 @@ export const api = {
 
     // GET {{baseUrl}}/api/courses/{{courseId}}/content (Self-Paced Content)
     getContent: async (courseId: number): Promise<CourseContentResponse | null> => {
-      return requestApi<CourseContentResponse | null>(
+      const raw = await requestApi<any>(
         `/api/courses/${courseId}/content`,
         'GET',
         undefined,
         null
       );
+      if (!raw) return null;
+      const pct = Number(raw.completion_pct ?? raw.completion_percentage ?? 0);
+      return {
+        ...raw,
+        completion_pct: pct,
+        completion_percentage: pct,
+        sections: Array.isArray(raw.sections)
+          ? raw.sections.map((s: any) => ({
+              ...s,
+              items: Array.isArray(s.items)
+                ? s.items.map((it: any) => {
+                    const done = it.progress_status === 'completed' || Boolean(it.is_completed);
+                    return {
+                      ...it,
+                      progress_status: it.progress_status || (done ? 'completed' : 'not_started'),
+                      is_completed: done,
+                    };
+                  })
+                : [],
+            }))
+          : [],
+      };
     },
 
     // POST {{baseUrl}}/api/course-items/{{itemId}}/complete
-    completeItem: async (itemId: number): Promise<{ completion_pct: number } | null> => {
-      return requestApi<{ completion_pct: number } | null>(
+    completeItem: async (
+      itemId: number
+    ): Promise<{ completion_pct: number; completed_items?: number } | null> => {
+      return requestApi<{ completion_pct: number; completed_items?: number } | null>(
         `/api/course-items/${itemId}/complete`,
         'POST',
         {},
@@ -695,11 +719,11 @@ export const api = {
       );
     },
 
-    // POST {{baseUrl}}/api/course-items/{{itemId}}/confidence
+    // PUT {{baseUrl}}/api/course-items/{{itemId}}/confidence
     saveConfidence: async (itemId: number, level: string): Promise<any> => {
       return requestApi<any>(
         `/api/course-items/${itemId}/confidence`,
-        'POST',
+        'PUT',
         { level },
         null
       );
@@ -924,10 +948,14 @@ export const api = {
             course: q.course_name || String(courseId),
             date: q.start_time ? String(q.start_time).slice(0, 10) : 'Scheduled',
             time: q.time_limit_mins ? `${q.time_limit_mins} mins` : (q.time_limit_minutes ? `${q.time_limit_minutes} mins` : '15 mins'),
-            questions: Number(q.question_count) || 10,
-            questionsCount: Number(q.question_count) || 10,
-            duration: q.time_limit_mins ? `${q.time_limit_mins} mins` : '15 mins',
-            status: (q.attempt_status === 'completed' ? 'completed' : 'not started') as any,
+            time_limit_mins: q.time_limit_mins != null ? Number(q.time_limit_mins) : null,
+            attempt_duration_secs: q.attempt_duration_secs != null ? Number(q.attempt_duration_secs) : null,
+            questions: Number(q.question_count) || 0,
+            question_count: q.question_count != null ? Number(q.question_count) : undefined,
+            questionsCount: Number(q.question_count) || 0,
+            duration: q.time_limit_mins ? `${q.time_limit_mins} min` : '—',
+            status: q.attempt_status || 'not started',
+            attempt_id: q.attempt_id != null ? Number(q.attempt_id) : null,
             attempt_status: q.attempt_status ?? null,
             attempt_score: q.attempt_score ?? null,
             score: q.attempt_score != null ? String(q.attempt_score) : '-',
@@ -1094,6 +1122,9 @@ export const api = {
         weight: a.weight != null ? Number(a.weight) : undefined,
         due_date: a.due_date || null,
         dueDate: dueDateFormatted,
+        late_policy: a.late_policy || a.latePolicy || 'accept',
+        max_file_size_mb: a.max_file_size_mb != null ? Number(a.max_file_size_mb) : null,
+        allowed_file_types: a.allowed_file_types != null ? String(a.allowed_file_types) : null,
         score: a.submission_score != null ? Number(a.submission_score).toFixed(2) : '—',
         status: statusMap,
         submission_status: a.submission_status || null,
@@ -1108,7 +1139,14 @@ export const api = {
     },
 
     // POST {{baseUrl}}/api/assignments/{{assignmentId}}/submit
-    submit: async (assignmentId: number, payload: { submissionText?: string; submissionUrl?: string }) => {
+    submit: async (
+      assignmentId: number,
+      payload: {
+        submissionText?: string;
+        submissionUrl?: string;
+        files?: Array<{ url: string; fileName: string; size?: number; mimeType?: string }>;
+      }
+    ) => {
       return requestApi(
         `/api/assignments/${assignmentId}/submit`,
         'POST',
@@ -1116,6 +1154,7 @@ export const api = {
           assignmentId,
           submissionText: payload.submissionText?.trim() || undefined,
           submissionUrl: payload.submissionUrl?.trim() || undefined,
+          files: payload.files && payload.files.length > 0 ? payload.files : undefined,
         },
         {
           id: Date.now(),
@@ -1144,6 +1183,26 @@ export const api = {
       return requestApi<Quiz>(`/api/quizzes/${quizId}`, 'GET', undefined, found || QUIZZES_DATA[0]);
     },
 
+    // GET {{baseUrl}}/api/quizzes/{{quizId}} (full detail + questions)
+    getDetail: async (quizId: number) => {
+      return requestApi<{ quiz: any; questions: any[] }>(
+        `/api/quizzes/${quizId}`,
+        'GET',
+        undefined,
+        { quiz: { id: quizId, title: 'Quiz' }, questions: [] }
+      );
+    },
+
+    // GET {{baseUrl}}/api/quizzes/{{quizId}}/attempts/{{attemptId}}/review
+    getReview: async (quizId: number, attemptId: number) => {
+      return requestApi<any>(
+        `/api/quizzes/${quizId}/attempts/${attemptId}/review`,
+        'GET',
+        undefined,
+        null
+      );
+    },
+
     // POST {{baseUrl}}/api/quizzes/{{quizId}}/start
     start: async (quizId: number) => {
       return requestApi(`/api/quizzes/${quizId}/start`, 'POST', undefined, {
@@ -1154,7 +1213,16 @@ export const api = {
     },
 
     // POST {{baseUrl}}/api/quizzes/{{quizId}}/answer
-    answer: async (quizId: number, payload: { attemptId: number; questionId: number; selectedOptionIds?: string; answerText?: string; answerNumeric?: number }) => {
+    answer: async (
+      quizId: number,
+      payload: {
+        attemptId: number;
+        questionId: number;
+        selectedOptionIds?: number[] | string;
+        answerText?: string;
+        answerNumeric?: number;
+      }
+    ) => {
       return requestApi(`/api/quizzes/${quizId}/answer`, 'POST', payload, {
         success: true,
         quizId,
@@ -1163,7 +1231,10 @@ export const api = {
     },
 
     // POST {{baseUrl}}/api/quizzes/{{quizId}}/submit
-    submit: async (quizId: number, payload: { attemptId: number; score?: number; timeSpent?: number }) => {
+    submit: async (
+      quizId: number,
+      payload: { attemptId: number; answers?: any[]; score?: number; timeSpent?: number }
+    ) => {
       return requestApi(`/api/quizzes/${quizId}/submit`, 'POST', payload, {
         success: true,
         quizId,
@@ -1305,30 +1376,26 @@ export const api = {
 
     // GET {{baseUrl}}/api/forums/{{forumId}}
     getForum: async (forumId: number) => {
-      return {
-        id: forumId,
-        title: 'Term 1 Collaborative Inquiry Board',
-        posts: [
-          {
-            id: 1,
-            author: 'Fatih',
-            content: 'How do historical events shape contemporary civil policy?',
-            date: '2026-09-21',
-          },
-        ],
-      };
+      return requestApi<{ forum: any; posts: any[] }>(
+        `/api/forums/${forumId}`,
+        'GET',
+        undefined,
+        { forum: { id: forumId, title: 'Discussion', forum_type: 'general' }, posts: [] }
+      );
     },
 
     // POST {{baseUrl}}/api/forums/{{forumId}}/reply
-    reply: async (forumId: number, payload: { content: string; parentPostId?: number }) => {
-      return {
-        success: true,
-        forumId,
-        postId: Date.now(),
-        content: payload.content,
-        parentPostId: payload.parentPostId || 1,
-        createdAt: new Date().toISOString(),
-      };
+    reply: async (forumId: number, content: string, parentPostId?: number | null) => {
+      return requestApi(
+        `/api/forums/${forumId}/reply`,
+        'POST',
+        {
+          forumId,
+          content: content.trim(),
+          ...(parentPostId != null ? { parentPostId } : {}),
+        },
+        { id: Date.now(), forum_id: forumId, content: content.trim(), parent_post_id: parentPostId ?? null }
+      );
     },
   },
 
@@ -1476,8 +1543,8 @@ export const api = {
       const rawSessions: any[] = Array.isArray(res)
         ? res
         : Array.isArray(res?.sessions)
-        ? res.sessions
-        : [];
+          ? res.sessions
+          : [];
 
       return rawSessions.map((s: any) => {
         const id = Number(s.id ?? s.sessionId ?? 0);
