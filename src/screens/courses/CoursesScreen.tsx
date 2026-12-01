@@ -154,6 +154,7 @@ export const CoursesScreen: React.FC = () => {
   } = useStudentData();
 
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
+  const [pendingQuizId, setPendingQuizId] = useState<number | null>(null);
   const [view, setView] = useViewPreference('courses');
   const [localRefreshing, setLocalRefreshing] = useState(false);
   const navigation = useNavigation<any>();
@@ -167,6 +168,7 @@ export const CoursesScreen: React.FC = () => {
       // If not navigating specifically to detail view, ensure root list is shown
       if (!route.params?.isDetail) {
         setSelectedCourse(null);
+        setPendingQuizId(null);
       }
       scrollRef.current?.scrollTo({ y: 0, animated: false });
 
@@ -182,6 +184,7 @@ export const CoursesScreen: React.FC = () => {
       return () => {
         isFetchingRef.current = false;
         setSelectedCourse(null);
+        setPendingQuizId(null);
         scrollRef.current?.scrollTo({ y: 0, animated: false });
       };
     }, [fetchCourses, route.params?.isDetail])
@@ -191,6 +194,7 @@ export const CoursesScreen: React.FC = () => {
   useEffect(() => {
     const unsubscribe = navigation?.addListener?.('tabPress', () => {
       setSelectedCourse(null);
+      setPendingQuizId(null);
       scrollRef.current?.scrollTo({ y: 0, animated: false });
     });
     return unsubscribe;
@@ -200,9 +204,22 @@ export const CoursesScreen: React.FC = () => {
   useEffect(() => {
     if (route.params?.resetKey) {
       setSelectedCourse(null);
+      setPendingQuizId(null);
       scrollRef.current?.scrollTo({ y: 0, animated: false });
     }
   }, [route.params?.resetKey]);
+
+  // Deep-link from AssignmentDetailView ("Back to Course") or QuizzesScreen
+  useEffect(() => {
+    if (route.params?.courseId && courses.length > 0) {
+      const found = courses.find((c) => Number(c.id) === Number(route.params.courseId));
+      if (found) {
+        setSelectedCourse(found);
+        setPendingQuizId(route.params?.quizId ?? null);
+        navigation.setParams({ isDetail: true, courseId: undefined, quizId: undefined });
+      }
+    }
+  }, [route.params?.courseId, route.params?.quizId, courses, navigation]);
 
   // Handle pull to refresh
   const handleRefresh = async () => {
@@ -319,8 +336,10 @@ export const CoursesScreen: React.FC = () => {
       {selectedCourse ? (
         <CourseDetailView
           course={selectedCourse}
+          initialQuizId={pendingQuizId}
           onBack={() => {
             setSelectedCourse(null);
+            setPendingQuizId(null);
             scrollRef.current?.scrollTo({ y: 0, animated: false });
           }}
         />
@@ -427,14 +446,13 @@ const styles = StyleSheet.create({
     paddingBottom: 108,
   },
   headerBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 14,
     marginBottom: 20,
   },
   headerTextWrap: {
-    flex: 1,
+    width: '100%',
   },
   tablePrimaryText: {
     fontFamily: FONTS.semiBold,

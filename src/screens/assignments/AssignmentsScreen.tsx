@@ -213,9 +213,18 @@ export const AssignmentsScreen: React.FC = () => {
       {selectedAssignment ? (
         <AssignmentDetailView
           assignment={selectedAssignment}
-          onBack={handleBack}
+          onBack={() => {
+            const targetCourseId = selectedAssignment.course_id;
+            handleBack();
+            if (targetCourseId) {
+              navigation.navigate('CoursesTab', {
+                courseId: targetCourseId,
+                isDetail: true,
+              });
+            }
+          }}
           onSubmitSuccess={handleSubmissionSuccess}
-          backLabel="Back to Assignments"
+          backLabel="Back to Course"
         />
       ) : (
         <ScrollView
@@ -431,14 +440,13 @@ const styles = StyleSheet.create({
     paddingBottom: 108,
   },
   headerBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    marginBottom: 16,
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 14,
+    marginBottom: 20,
   },
   headerTextWrap: {
-    flex: 1,
+    width: '100%',
   },
   pageTitle: {
     fontFamily: FONTS.title,

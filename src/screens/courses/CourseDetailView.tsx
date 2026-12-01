@@ -59,6 +59,7 @@ import { useViewPreference } from '../../hooks/useViewPreference';
 interface CourseDetailViewProps {
   course: Course;
   onBack: () => void;
+  initialQuizId?: number | null;
 }
 
 type TabType = 'overview' | 'sessions' | 'assignments' | 'quizzes' | 'grade' | 'forums';
@@ -99,7 +100,11 @@ const PRE_POST_OPTIONS: { key: PrePostOption; label: string }[] = [
   { key: 'in_class_only', label: 'In-class only' },
 ];
 
-export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course: initialCourse, onBack }) => {
+export const CourseDetailView: React.FC<CourseDetailViewProps> = ({
+  course: initialCourse,
+  onBack,
+  initialQuizId,
+}) => {
   const { studentProfile } = useStudentData();
   const [course, setCourse] = useState<Course>(initialCourse);
   const [view, setView] = useViewPreference('course-detail');
@@ -300,6 +305,27 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course: init
       isScoresFetchingRef.current = false;
     }
   }, [course.id]);
+
+  const handledInitialQuizIdRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!initialQuizId) {
+      handledInitialQuizIdRef.current = null;
+      return;
+    }
+    if (handledInitialQuizIdRef.current === initialQuizId) return;
+    if (liveQuizzes.length === 0) return;
+    const found = liveQuizzes.find((q) => Number(q.id) === Number(initialQuizId));
+    if (found) {
+      handledInitialQuizIdRef.current = initialQuizId;
+      if (isSelfPaced) {
+        setSelfPacedPane('quizzes');
+      } else {
+        setActiveTab('quizzes');
+      }
+      setSelectedQuiz(found);
+    }
+  }, [initialQuizId, liveQuizzes, isSelfPaced]);
 
   // Trigger initial fetch based on course format
   useEffect(() => {
@@ -1198,11 +1224,8 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course: init
         <View style={styles.headerBlock}>
           <View style={styles.headerTitleRow}>
             <Text style={styles.courseTitle}>{course.name || course.subject_name}</Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <View style={styles.activePill}>
-                <Text style={styles.activePillText}>{course.status || 'active'}</Text>
-              </View>
-              <ViewToggle view={view} onChange={setView} />
+            <View style={styles.activePill}>
+              <Text style={styles.activePillText}>{course.status || 'active'}</Text>
             </View>
           </View>
 
@@ -1210,6 +1233,10 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({ course: init
             {course.class || course.class_name || 'Regular Class'} •{' '}
             {course.teacher_name || course.teacher || 'No teacher assigned'}
           </Text>
+
+          <View style={{ alignSelf: 'flex-start', marginTop: 12 }}>
+            <ViewToggle view={view} onChange={setView} />
+          </View>
         </View>
 
         {/* 6 Horizontal Underline Tabs */}

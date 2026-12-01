@@ -49,7 +49,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
   assignment: initialAssignment,
   onBack,
   onSubmitSuccess,
-  backLabel = 'Back to Assignments',
+  backLabel = 'Back to Course',
 }) => {
   const [detailData, setDetailData] = useState<AssignmentDetailResponse | null>(null);
   const [isLoadingDetail, setIsLoadingDetail] = useState<boolean>(true);

@@ -195,6 +195,7 @@ export interface Quiz {
   id: number;
   title: string;
   course: string;
+  course_id?: number;
   duration: string;
   time_limit_mins?: number | null;
   attempt_duration_secs?: number | null;

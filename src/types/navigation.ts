@@ -10,7 +10,7 @@ export type DrawerParamList = {
 export type BottomTabParamList = {
   DashboardTab: undefined;
   WeeklyTab: undefined;
-  CoursesTab: undefined;
+  CoursesTab: { courseId?: number; quizId?: number; isDetail?: boolean } | undefined;
   HabitsTab: undefined;
   BoardTab: { initialTab?: 'house' | 'jenjang' | 'class'; resetKey?: number } | undefined;
   AssignmentsTab: { assignmentId?: number; isDetail?: boolean } | undefined;

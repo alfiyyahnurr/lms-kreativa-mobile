@@ -216,14 +216,13 @@ const styles = StyleSheet.create({
     paddingBottom: 108,
   },
   headerBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 14,
     marginBottom: 20,
   },
   headerTextWrap: {
-    flex: 1,
+    width: '100%',
   },
   pageTitle: {
     fontFamily: FONTS.title,

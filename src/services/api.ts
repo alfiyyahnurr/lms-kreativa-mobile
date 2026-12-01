@@ -1162,7 +1162,25 @@ export const api = {
   quizzes: {
     // GET {{baseUrl}}/api/quizzes
     list: async (): Promise<Quiz[]> => {
-      return requestApi<Quiz[]>('/api/quizzes', 'GET', undefined, []);
+      const raw = await requestApi<any[]>('/api/quizzes', 'GET', undefined, []);
+      if (!Array.isArray(raw)) return [];
+      return raw.map((q: any) => ({
+        id: Number(q.id),
+        title: String(q.title || 'Quiz'),
+        course: String(q.course_name || q.course || ''),
+        course_id: q.course_id != null ? Number(q.course_id) : undefined,
+        time_limit_mins: q.time_limit_mins != null ? Number(q.time_limit_mins) : null,
+        attempt_duration_secs: q.attempt_duration_secs != null ? Number(q.attempt_duration_secs) : null,
+        questions: Number(q.question_count ?? q.questions ?? 0),
+        question_count: q.question_count != null ? Number(q.question_count) : undefined,
+        questionsCount: Number(q.question_count ?? q.questions ?? 0),
+        duration: q.time_limit_mins ? `${q.time_limit_mins} min` : '—',
+        status: q.attempt_status || 'not started',
+        attempt_id: q.attempt_id != null ? Number(q.attempt_id) : null,
+        attempt_status: q.attempt_status ?? null,
+        attempt_score: q.attempt_score ?? null,
+        score: q.attempt_score != null ? String(q.attempt_score) : '-',
+      }));
     },
 
     // GET {{baseUrl}}/api/quizzes/{{quizId}}

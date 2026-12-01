@@ -16,6 +16,7 @@ import { FONTS, SHADOWS } from '../../constants/theme';
 interface QuizReviewViewProps {
   quiz: Quiz;
   onBack: () => void;
+  onBackToQuiz?: () => void;
   backLabel?: string;
 }
 
@@ -36,7 +37,13 @@ function parseSelectedIds(raw: number[] | string | null | undefined): number[] {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) return parsed.map(Number);
     } catch {
-      return raw.split(',').map((s) => Number(s.trim())).filter((n) => !Number.isNaN(n));
+      return raw
+        .replace(/[{}]/g, '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map(Number)
+        .filter((n) => !Number.isNaN(n));
     }
   }
   return [];
@@ -45,7 +52,8 @@ function parseSelectedIds(raw: number[] | string | null | undefined): number[] {
 export const QuizReviewView: React.FC<QuizReviewViewProps> = ({
   quiz,
   onBack,
-  backLabel = 'Back to Course',
+  onBackToQuiz,
+  backLabel = 'Kembali ke kursus',
 }) => {
   const insets = useSafeAreaInsets();
   const bottomPadding = Math.max(insets.bottom, 16) + 115;
@@ -136,66 +144,84 @@ export const QuizReviewView: React.FC<QuizReviewViewProps> = ({
             <View style={styles.questionsList}>
               {(review.questions || []).map((q, idx) => {
                 const selectedIds = parseSelectedIds(q.selected_option_ids);
+                const options = Array.isArray(q.options) ? q.options : [];
+                const isEssay = q.question_type === 'essay' || options.length === 0;
+                const isWaiting = q.points_earned == null && isEssay;
+
                 return (
                   <View key={q.id} style={styles.questionCard}>
                     <View style={styles.questionHeaderRow}>
-                      <Text style={styles.questionNumber}>Question {idx + 1}</Text>
-                      {q.points_earned != null ? (
-                        <Text style={styles.pointsText}>
-                          {q.points_earned} / {q.points} pts
-                        </Text>
-                      ) : (
-                        <Text style={styles.pointsText}>{q.points} pts</Text>
-                      )}
+                      <Text style={styles.questionText}>
+                        {idx + 1}. {stripHtml(q.question_text)}
+                      </Text>
+                      <Text style={styles.pointsText}>
+                        {q.points_earned == null ? '—' : String(q.points_earned)} / {String(q.points)}
+                      </Text>
                     </View>
 
-                    <Text style={styles.questionText}>{stripHtml(q.question_text)}</Text>
-
-                    {q.options && q.options.length > 0 ? (
+                    {isEssay ? (
+                      <View style={styles.essayBox}>
+                        <Text style={styles.essayAnswerText}>
+                          Jawaban Anda: {q.answer_text || '—'}
+                        </Text>
+                        {isWaiting && (
+                          <Text style={styles.waitingText}>Menunggu penilaian guru.</Text>
+                        )}
+                        {Boolean(q.feedback) && (
+                          <Text style={styles.feedbackText}>
+                            Komentar guru: {q.feedback}
+                          </Text>
+                        )}
+                      </View>
+                    ) : (
                       <View style={styles.optionsList}>
-                        {q.options.map((opt) => {
-                          const isSelected = selectedIds.includes(opt.id);
-                          const isCorrect = review.reveal_key && opt.is_correct;
-                          const isWrongSelected = review.reveal_key && isSelected && opt.is_correct === false;
+                        {options.map((opt) => {
+                          const mine = selectedIds.includes(Number(opt.id));
+                          const correct = Boolean(review.reveal_key && opt.is_correct);
+                          const wrongPick = Boolean(review.reveal_key && mine && !opt.is_correct);
+
                           return (
                             <View
                               key={opt.id}
                               style={[
                                 styles.optionRow,
-                                isSelected && styles.optionSelected,
-                                isCorrect && styles.optionCorrect,
-                                isWrongSelected && styles.optionWrong,
+                                correct
+                                  ? styles.optionCorrect
+                                  : wrongPick
+                                    ? styles.optionWrong
+                                    : mine
+                                      ? styles.optionSelected
+                                      : null,
                               ]}
                             >
-                              <Text style={styles.optionLabel}>{opt.label}.</Text>
-                              <Text style={styles.optionText}>{stripHtml(opt.text)}</Text>
-                              {isSelected && (
-                                <Text style={styles.optionTag}>Your answer</Text>
-                              )}
+                              <Text style={styles.optionText}>
+                                {opt.label}. {stripHtml(opt.text)}
+                                {mine ? ' · jawaban Anda' : ''}
+                                {correct ? ' · benar' : ''}
+                              </Text>
                             </View>
                           );
                         })}
                       </View>
-                    ) : q.answer_text ? (
-                      <View style={styles.answerTextBox}>
-                        <Text style={styles.answerTextLabel}>Your Answer:</Text>
-                        <Text style={styles.answerText}>{q.answer_text}</Text>
-                      </View>
-                    ) : null}
-
-                    {Boolean(q.feedback) && (
-                      <Text style={styles.feedbackText}>Feedback: {q.feedback}</Text>
                     )}
 
                     {Boolean(review.reveal_key && q.explanation) && (
                       <Text style={styles.explanationText}>
-                        Explanation: {stripHtml(q.explanation)}
+                        Penjelasan: {stripHtml(q.explanation)}
                       </Text>
                     )}
                   </View>
                 );
               })}
             </View>
+
+            <TouchableOpacity
+              style={styles.bottomQuizLink}
+              onPress={onBackToQuiz ?? onBack}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.bottomQuizLinkText}>Kembali ke kuis</Text>
+            </TouchableOpacity>
           </>
         )}
       </ScrollView>
@@ -211,29 +237,80 @@ const styles = StyleSheet.create({
   backButtonText: { fontFamily: FONTS.medium, fontSize: 14, color: '#475569', marginLeft: 6 },
   loadingBox: { padding: 32, alignItems: 'center', gap: 8 },
   loadingText: { fontFamily: FONTS.regular, fontSize: 13.5, color: '#64748B' },
-  summaryCard: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', padding: 16, marginBottom: 16, ...SHADOWS.sm },
+  summaryCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 16,
+    marginBottom: 16,
+    ...SHADOWS.sm,
+  },
   title: { fontFamily: FONTS.title, fontSize: 18, fontWeight: '700', color: '#0F172A' },
-  subtitle: { fontFamily: FONTS.regular, fontSize: 14, color: '#475569', marginTop: 6 },
+  subtitle: { fontFamily: FONTS.regular, fontSize: 14, color: '#475569', marginTop: 8 },
   scoreStrong: { fontFamily: FONTS.bold, fontWeight: '700', color: '#0F172A' },
   questionsList: { gap: 12 },
-  questionCard: { backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#E2E8F0', padding: 14, gap: 10, ...SHADOWS.sm },
-  questionHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  questionNumber: { fontFamily: FONTS.semiBold, fontSize: 12, color: '#64748B', textTransform: 'uppercase' },
-  pointsText: { fontFamily: FONTS.semiBold, fontSize: 12, color: '#2563EB' },
-  questionText: { fontFamily: FONTS.medium, fontSize: 14.5, color: '#0F172A', lineHeight: 20 },
-  optionsList: { gap: 6 },
-  optionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#F8FAFC' },
-  optionSelected: { borderColor: '#2563EB', backgroundColor: '#EFF6FF' },
-  optionCorrect: { borderColor: '#16A34A', backgroundColor: '#F0FDF4' },
-  optionWrong: { borderColor: '#DC2626', backgroundColor: '#FEF2F2' },
-  optionLabel: { fontFamily: FONTS.semiBold, fontSize: 13, color: '#475569' },
-  optionText: { flex: 1, fontFamily: FONTS.regular, fontSize: 13.5, color: '#0F172A' },
-  optionTag: { fontFamily: FONTS.medium, fontSize: 11, color: '#2563EB' },
-  answerTextBox: { backgroundColor: '#F8FAFC', borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0', padding: 10, gap: 4 },
-  answerTextLabel: { fontFamily: FONTS.semiBold, fontSize: 11.5, color: '#64748B' },
-  answerText: { fontFamily: FONTS.regular, fontSize: 13.5, color: '#0F172A' },
-  feedbackText: { fontFamily: FONTS.regular, fontSize: 12.5, color: '#475569', fontStyle: 'italic' },
-  explanationText: { fontFamily: FONTS.regular, fontSize: 12.5, color: '#15803D', backgroundColor: '#F0FDF4', padding: 8, borderRadius: 8 },
+  questionCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 16,
+    ...SHADOWS.sm,
+  },
+  questionHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  questionText: {
+    flex: 1,
+    fontFamily: FONTS.medium,
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#0F172A',
+    lineHeight: 20,
+  },
+  pointsText: {
+    fontFamily: FONTS.regular,
+    fontSize: 12,
+    color: '#64748B',
+    flexShrink: 0,
+  },
+  essayBox: { marginTop: 8, gap: 4 },
+  essayAnswerText: { fontFamily: FONTS.regular, fontSize: 14, color: '#475569', lineHeight: 20 },
+  waitingText: { fontFamily: FONTS.regular, fontSize: 14, color: '#B45309', marginTop: 2 },
+  feedbackText: { fontFamily: FONTS.regular, fontSize: 14, color: '#0F172A', marginTop: 2 },
+  optionsList: { marginTop: 8, gap: 4 },
+  optionRow: {
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: '#FFFFFF',
+  },
+  optionSelected: { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' },
+  optionCorrect: { backgroundColor: '#F0FDF4', borderColor: '#BBF7D0' },
+  optionWrong: { backgroundColor: '#FEF2F2', borderColor: '#FECACA' },
+  optionText: { fontFamily: FONTS.regular, fontSize: 14, color: '#0F172A', lineHeight: 20 },
+  explanationText: {
+    fontFamily: FONTS.regular,
+    fontSize: 12,
+    color: '#475569',
+    marginTop: 8,
+    lineHeight: 18,
+  },
+  bottomQuizLink: {
+    marginTop: 16,
+    alignSelf: 'flex-start',
+  },
+  bottomQuizLinkText: {
+    fontFamily: FONTS.medium,
+    fontSize: 14,
+    color: '#2563EB',
+  },
 });
 
 export default QuizReviewView;
