@@ -69,15 +69,17 @@ export const PointsToast: React.FC<PointsToastProps> = ({ toast, onDismiss }) =>
       ]}
     >
       <View style={styles.contentRow}>
-        <StatusIcon size={18} color="#FFFFFF" />
-        <Text style={styles.toastText}>{toast.message}</Text>
+        <StatusIcon size={16} color="#FFFFFF" />
+        <Text style={styles.toastText} numberOfLines={2}>
+          {toast.message}
+        </Text>
         <TouchableOpacity
           onPress={handleClose}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           activeOpacity={0.7}
           style={styles.closeBtn}
         >
-          <X size={16} color="#FFFFFF" />
+          <X size={12} color="#FFFFFF" />
         </TouchableOpacity>
       </View>
     </Animated.View>
@@ -92,12 +94,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0.14,
     shadowRadius: 10,
-    elevation: 8,
+    elevation: 12,
     marginBottom: 8,
     alignSelf: 'flex-end',
-    maxWidth: '92%',
   },
   contentRow: {
     flexDirection: 'row',
@@ -105,15 +106,18 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   toastText: {
-    fontFamily: FONTS.medium,
-    fontWeight: '500',
+    fontFamily: FONTS.regular,
+    fontWeight: '400',
     fontSize: 14,
+    lineHeight: 20,
     color: '#FFFFFF',
     includeFontPadding: false,
+    flexShrink: 1,
   },
   closeBtn: {
-    marginLeft: 6,
+    marginLeft: 2,
     padding: 2,
+    flexShrink: 0,
   },
 });
 

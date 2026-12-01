@@ -578,9 +578,9 @@ export const StudentDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
   // Toast Notifications State
   const [toastList, setToastList] = useState<ToastNotification[]>([]);
 
-  const showToast = (message: string, typeOrPoints?: 'success' | 'error' | 'points' | number, points?: number) => {
+  const showToast = useCallback((message: string, typeOrPoints?: 'success' | 'error' | 'points' | number, points?: number) => {
     let toastType: 'success' | 'points' | 'info' | 'error' = 'points';
-    let pts = typeof typeOrPoints === 'number' ? typeOrPoints : (points || 2);
+    const pts = typeof typeOrPoints === 'number' ? typeOrPoints : (points || 2);
     if (typeof typeOrPoints === 'string') {
       toastType = typeOrPoints;
     }
@@ -591,12 +591,12 @@ export const StudentDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       message,
       duration: 4000,
     };
-    setToastList((prev) => [newToast, ...prev.slice(0, 2)]);
-  };
+    setToastList([newToast]);
+  }, []);
 
-  const dismissToast = (id: string) => {
+  const dismissToast = useCallback((id: string) => {
     setToastList((prev) => prev.filter((t) => t.id !== id));
-  };
+  }, []);
 
   // Helper: check if a date has any checked habits
   const isDateSubmitted = (dKey: string): boolean => {

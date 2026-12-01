@@ -10,7 +10,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { ChevronLeft, ChevronRight, Info, Check, Award } from 'lucide-react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect, useRoute } from '@react-navigation/native';
 import { FONTS, SHADOWS } from '../../constants/theme';
 import { HabitDayRecord, HabitCategoryItem } from '../../types';
@@ -88,7 +88,9 @@ function buildCalendarCells(ym: string): (string | null)[] {
 export const HabitsScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
+  const insets = useSafeAreaInsets();
   const scrollRef = useRef<any>(null);
+  const awardedDatesRef = useRef<Set<string>>(new Set());
 
   const { toastList, dismissToast, showToast } = useStudentData();
 
@@ -222,6 +224,14 @@ export const HabitsScreen: React.FC = () => {
             setPointsPerFullDay(data.pointsPerFullDay);
           }
 
+          data.days.forEach((d: HabitDayRecord) => {
+            if (d.points > 0 || d.categories_done >= HABIT_FULL_DAY_THRESHOLD) {
+              awardedDatesRef.current.add(d.record_date);
+            } else {
+              awardedDatesRef.current.delete(d.record_date);
+            }
+          });
+
           const serverToday = data.today || today;
           const next =
             preferDate && data.days.some((d: HabitDayRecord) => d.record_date === preferDate)
@@ -268,6 +278,9 @@ export const HabitsScreen: React.FC = () => {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   };
 
+  const loadMonthRef = useRef(loadMonth);
+  loadMonthRef.current = loadMonth;
+
   // Reset view to today's date, current month, and 'daily' tab ONLY when returning from another screen
   useFocusEffect(
     useCallback(() => {
@@ -286,7 +299,7 @@ export const HabitsScreen: React.FC = () => {
         scrollRef.current?.scrollTo({ y: 0, animated: false });
 
         if (yearMonthRef.current !== curYm) {
-          void loadMonth(curYm, curToday);
+          void loadMonthRef.current(curYm, curToday);
         }
       }
 
@@ -296,7 +309,7 @@ export const HabitsScreen: React.FC = () => {
         setTab('daily');
         scrollRef.current?.scrollTo({ y: 0, animated: false });
       };
-    }, [loadMonth])
+    }, [])
   );
 
   useEffect(() => {
@@ -505,8 +518,23 @@ export const HabitsScreen: React.FC = () => {
     const next = !currently;
     const date = selectedDate;
 
-    // 1. Instant local optimistic update
-    setDays((prev) => applyLocalToggle(date, categoryId, itemLabel, next));
+    // 1. Instant local optimistic update + optimistic toast (0 ms)
+    const nextDays = applyLocalToggle(date, categoryId, itemLabel, next);
+    setDays(nextDays);
+
+    const updatedDay = nextDays.find((d) => d.record_date === date);
+    if (
+      next &&
+      !awardedDatesRef.current.has(date) &&
+      updatedDay &&
+      updatedDay.categories_done >= HABIT_FULL_DAY_THRESHOLD &&
+      pointsPerFullDay > 0
+    ) {
+      awardedDatesRef.current.add(date);
+      showToast(`+${pointsPerFullDay} pts · Habit full day`);
+    } else if (!next && updatedDay && updatedDay.categories_done < HABIT_FULL_DAY_THRESHOLD) {
+      awardedDatesRef.current.delete(date);
+    }
 
     // 2. Queue the toggle without overwriting previous toggles
     const queueKey = `${date}:${categoryId}:${itemLabel}`;
@@ -555,12 +583,21 @@ export const HabitsScreen: React.FC = () => {
             })
           );
 
+          const alreadyAwarded = awardedDatesRef.current.has(pending.recordDate);
           if (
+            !alreadyAwarded &&
             data.categoriesDone >= HABIT_FULL_DAY_THRESHOLD &&
             data.points > 0 &&
             pending.checked
           ) {
+            awardedDatesRef.current.add(pending.recordDate);
             showToast(`+${data.points} pts · Habit full day`);
+          } else if (
+            !pending.checked &&
+            pendingQueueRef.current.size === 0 &&
+            (data.points === 0 || data.categoriesDone < HABIT_FULL_DAY_THRESHOLD)
+          ) {
+            awardedDatesRef.current.delete(pending.recordDate);
           }
         } catch (err: any) {
           showToast(err?.message || 'Failed to save', 'error');
@@ -632,7 +669,7 @@ export const HabitsScreen: React.FC = () => {
 
       {/* Floating Points Toast Notifications */}
       {toastList.length > 0 && (
-        <View style={styles.toastContainer} pointerEvents="box-none">
+        <View style={[styles.toastContainer, { top: insets.top + 14 }]} pointerEvents="box-none">
           {toastList.map((toast) => (
             <PointsToast key={toast.id} toast={toast} onDismiss={dismissToast} />
           ))}
@@ -1094,8 +1131,10 @@ const styles = StyleSheet.create({
   },
   toastContainer: {
     position: 'absolute',
-    top: Platform.OS === 'ios' ? 76 : 68,
+    left: 16,
     right: 16,
+    alignItems: 'flex-end',
+    elevation: 12,
     zIndex: 99999,
   },
   headerBlock: {
