@@ -241,7 +241,6 @@ export const LeaderboardScreen: React.FC = () => {
           if (housesRes.contributors && Array.isArray(housesRes.contributors)) {
             setContributors(housesRes.contributors);
           } else {
-            // Synchronously load contributors if not returned in initial batch
             try {
               const cRes = await api.leaderboard.getHouses(activeHouse);
               if (cRes && Array.isArray(cRes.contributors)) {
@@ -252,7 +251,6 @@ export const LeaderboardScreen: React.FC = () => {
             }
           }
         } else {
-          // Default clean state: no house card selected
           setSelectedHouseId(null);
           setContributors([]);
         }
@@ -329,10 +327,10 @@ export const LeaderboardScreen: React.FC = () => {
   // Leading class house summary
   const leadingClassHouse = houseSummary[0];
 
-  // Maximum house points for progress bar
+  // Maximum house points for progress bar (matching Web Math.max(..., 1))
   const maxHousePoints = useMemo(() => {
-    if (houses.length === 0) return 10;
-    return Math.max(...houses.map((h) => h.total_points), 10);
+    if (houses.length === 0) return 1;
+    return Math.max(...houses.map((h) => h.total_points), 1);
   }, [houses]);
 
   // Selected house details
@@ -380,22 +378,13 @@ export const LeaderboardScreen: React.FC = () => {
             individual points{displayHouse ? ` · House ${displayHouse}` : ''}
           </Text>
           {summary ? (
-            <Text style={styles.pointsSubDetail}>
-              <Text style={styles.pointsCategoryLabelD}>D </Text>
-              <Text style={[styles.pointsConsolasNumber, styles.pointsCategoryNumD]}>
-                {summary.discipline || 0}
-              </Text>
-              <Text style={styles.pointsSubDetailDot}>  ·  </Text>
-              <Text style={styles.pointsCategoryLabelL}>L </Text>
-              <Text style={[styles.pointsConsolasNumber, styles.pointsCategoryNumL]}>
-                {summary.literacy || 0}
-              </Text>
-              <Text style={styles.pointsSubDetailDot}>  ·  </Text>
-              <Text style={styles.pointsCategoryLabelH}>H </Text>
-              <Text style={[styles.pointsConsolasNumber, styles.pointsCategoryNumH]}>
-                {summary.habits || 0}
-              </Text>
-            </Text>
+            <View style={styles.pointsSubRow}>
+              <Text style={styles.pointsSubDetail}>D {summary.discipline || 0}</Text>
+              <Text style={styles.pointsSubDetail}>·</Text>
+              <Text style={styles.pointsSubDetail}>L {summary.literacy || 0}</Text>
+              <Text style={styles.pointsSubDetail}>·</Text>
+              <Text style={styles.pointsSubDetail}>H {summary.habits || 0}</Text>
+            </View>
           ) : null}
         </View>
 
@@ -515,7 +504,7 @@ export const LeaderboardScreen: React.FC = () => {
             {selectedHouseId ? (
               <View style={styles.contributorsCard}>
                 <Text style={styles.contributorsTitle}>
-                  Top contributors{loadingContrib ? '…' : ''} · {selectedHouse?.house || 'House'}
+                  Top contributors{loadingContrib ? '…' : ''}
                 </Text>
                 {contributors.length === 0 && !loadingContrib ? (
                   <Text style={styles.contributorsEmptyText}>
@@ -553,99 +542,91 @@ export const LeaderboardScreen: React.FC = () => {
               <EmptyState icon={Trophy} message="No jenjang rankings yet." />
             ) : (
               <View style={styles.tableCard}>
-                {/* Table Header */}
-                <View style={styles.tableHeaderRow}>
-                  <Text style={[styles.thCell, styles.colJenjangRank]}>Rank</Text>
-                  <Text style={[styles.thCell, styles.colJenjangName]}>Name</Text>
-                  <Text style={[styles.thCell, styles.colJenjangClass]}>Class</Text>
-                  <Text style={[styles.thCell, styles.colJenjangHouse]}>House</Text>
-                  <Text style={[styles.thCell, styles.colJenjangPoints]}>Points</Text>
-                </View>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tableScrollContent}>
+                  <View style={styles.tableInner}>
+                    {/* Table Header */}
+                    <View style={styles.tableHeaderRow}>
+                      <Text style={[styles.thCell, styles.colJenjangRank]}>Rank</Text>
+                      <Text style={[styles.thCell, styles.colJenjangName]}>Name</Text>
+                      <Text style={[styles.thCell, styles.colJenjangClass]}>Class</Text>
+                      <Text style={[styles.thCell, styles.colJenjangHouse]}>House</Text>
+                      <Text style={[styles.thCell, styles.colJenjangPoints]}>Points</Text>
+                    </View>
 
-                {/* Table Rows */}
-                {jenjangRows.map((item) => {
-                  const isYou = myStudentId != null && item.student_id === myStudentId;
-                  const houseColorVal = getHouseColor(item.house);
+                    {/* Table Rows */}
+                    {jenjangRows.map((item, idx) => {
+                      const isYou = myStudentId != null && item.student_id === myStudentId;
+                      const houseColorVal = getHouseColor(item.house);
+                      const isLast = idx === jenjangRows.length - 1;
 
-                  return (
-                    <View
-                      key={item.student_id}
-                      style={[styles.tableRow, isYou && styles.tableRowHighlight]}
-                    >
-                      <Text
-                        style={[
-                          styles.tdRank,
-                          styles.colJenjangRank,
-                          isYou && styles.textHighlight,
-                        ]}
-                      >
-                        #{item.rank}
-                      </Text>
-                      <View style={[styles.colJenjangName, styles.nameCellWrapper]}>
-                        <View style={styles.nameRowInline}>
-                          <Text
-                            style={[styles.tdNameText, isYou && styles.textHighlight]}
-                            numberOfLines={1}
-                          >
-                            {item.full_name}
+                      return (
+                        <View
+                          key={item.student_id}
+                          style={[
+                            styles.tableRow,
+                            isLast && styles.tableRowLast,
+                            isYou && styles.tableRowHighlight,
+                          ]}
+                        >
+                          <Text style={[styles.tdRank, styles.colJenjangRank]}>
+                            #{item.rank}
                           </Text>
-                          {isYou && <Text style={styles.youInlineText}>(you)</Text>}
-                        </View>
+                          <View style={[styles.colJenjangName, styles.nameCellWrapper]}>
+                            <View style={styles.nameRowInline}>
+                              <Text style={styles.tdNameText} numberOfLines={1}>
+                                {item.full_name}
+                              </Text>
+                              {isYou && <Text style={styles.youInlineText}>(you)</Text>}
+                            </View>
 
-                        {/* D, L, H breakdown badges */}
-                        {(item.discipline_pts !== 0 ||
-                          item.literacy_pts !== 0 ||
-                          item.habits_pts !== 0) && (
-                          <View style={styles.categoryPillsRow}>
-                            {item.discipline_pts !== 0 && (
-                              <View style={styles.categoryPillDiscipline}>
-                                <Text style={styles.categoryPillDisciplineText}>
-                                  D {item.discipline_pts}
-                                </Text>
-                              </View>
-                            )}
-                            {item.literacy_pts !== 0 && (
-                              <View style={styles.categoryPillLiteracy}>
-                                <Text style={styles.categoryPillLiteracyText}>
-                                  L {item.literacy_pts}
-                                </Text>
-                              </View>
-                            )}
-                            {item.habits_pts !== 0 && (
-                              <View style={styles.categoryPillHabits}>
-                                <Text style={styles.categoryPillHabitsText}>
-                                  H {item.habits_pts}
-                                </Text>
+                            {(item.discipline_pts !== 0 ||
+                              item.literacy_pts !== 0 ||
+                              item.habits_pts !== 0) && (
+                              <View style={styles.categoryPillsRow}>
+                                {item.discipline_pts !== 0 && (
+                                  <View style={styles.categoryPillDiscipline}>
+                                    <Text style={styles.categoryPillDisciplineText}>
+                                      D {item.discipline_pts}
+                                    </Text>
+                                  </View>
+                                )}
+                                {item.literacy_pts !== 0 && (
+                                  <View style={styles.categoryPillLiteracy}>
+                                    <Text style={styles.categoryPillLiteracyText}>
+                                      L {item.literacy_pts}
+                                    </Text>
+                                  </View>
+                                )}
+                                {item.habits_pts !== 0 && (
+                                  <View style={styles.categoryPillHabits}>
+                                    <Text style={styles.categoryPillHabitsText}>
+                                      H {item.habits_pts}
+                                    </Text>
+                                  </View>
+                                )}
                               </View>
                             )}
                           </View>
-                        )}
-                      </View>
-                      <Text style={[styles.tdClass, styles.colJenjangClass]}>
-                        {item.class_name ?? '—'}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.tdHouse,
-                          styles.colJenjangHouse,
-                          { color: houseColorVal },
-                        ]}
-                      >
-                        {item.house ?? '—'}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.tdPoints,
-                          styles.colJenjangPoints,
-                          isYou && styles.textHighlight,
-                          { fontFamily: FONTS.consolas },
-                        ]}
-                      >
-                        {item.total_points}
-                      </Text>
-                    </View>
-                  );
-                })}
+                          <Text style={[styles.tdClass, styles.colJenjangClass]}>
+                            {item.class_name ?? '—'}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.tdHouse,
+                              styles.colJenjangHouse,
+                              { color: houseColorVal },
+                            ]}
+                          >
+                            {item.house ?? '—'}
+                          </Text>
+                          <Text style={[styles.tdPoints, styles.colJenjangPoints]}>
+                            {item.total_points}
+                          </Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                </ScrollView>
               </View>
             )}
           </View>
@@ -668,65 +649,74 @@ export const LeaderboardScreen: React.FC = () => {
               </Text>
             )}
 
-            {/* Dynamic Podium Graphics matching Web LMS */}
-            {classRows.length > 0 ? (
+            {/* Dynamic Podium Graphics matching Web LMS (<3 cards vs >=3 podium) */}
+            {classRows.length > 0 && classRows.length < 3 ? (
+              <View style={styles.podiumSmallWrap}>
+                {classRows.slice(0, 3).map((r, i) => {
+                  const isMine = myStudentId != null && r.student_id === myStudentId;
+                  return (
+                    <View
+                      key={r.student_id}
+                      style={[
+                        styles.podiumSmallCard,
+                        isMine && styles.podiumSmallCardMine,
+                      ]}
+                    >
+                      <Text style={styles.podiumSmallMedal}>{['🥇', '🥈', '🥉'][i]}</Text>
+                      <Text style={styles.podiumSmallName} numberOfLines={1}>
+                        {r.full_name}
+                      </Text>
+                      <Text style={styles.podiumSmallPts}>{r.total_points}</Text>
+                    </View>
+                  );
+                })}
+              </View>
+            ) : classRows.length >= 3 ? (
               <View style={styles.podiumContainer}>
                 {/* 2nd Place (Left) */}
                 <View style={styles.podiumCol}>
-                  <View style={styles.medalCircle}>
-                    <Text style={styles.medalIcon}>🥈</Text>
-                  </View>
+                  <Text style={styles.medalIcon}>🥈</Text>
                   <Text style={styles.podiumStudentName} numberOfLines={1}>
-                    {secondPlace ? secondPlace.full_name : '—'}
+                    {secondPlace.full_name}
                   </Text>
-                  <Text style={styles.podiumPts}>
-                    {secondPlace ? secondPlace.total_points : 0}
-                  </Text>
+                  <Text style={styles.podiumPts}>{secondPlace.total_points}</Text>
                   <View
                     style={[
                       styles.podiumPedestal,
-                      { height: 95 },
-                      secondPlace && myStudentId === secondPlace.student_id && styles.podiumPedestalMine,
+                      { height: 80 },
+                      myStudentId === secondPlace.student_id && styles.podiumPedestalMine,
                     ]}
                   />
                 </View>
 
                 {/* 1st Place (Center - Tallest) */}
                 <View style={styles.podiumCol}>
-                  <View style={styles.medalCircle}>
-                    <Text style={styles.medalIcon}>🥇</Text>
-                  </View>
+                  <Text style={styles.medalIcon}>🥇</Text>
                   <Text style={styles.podiumStudentName} numberOfLines={1}>
-                    {firstPlace ? firstPlace.full_name : '—'}
+                    {firstPlace.full_name}
                   </Text>
-                  <Text style={styles.podiumPts}>
-                    {firstPlace ? firstPlace.total_points : 0}
-                  </Text>
+                  <Text style={styles.podiumPts}>{firstPlace.total_points}</Text>
                   <View
                     style={[
                       styles.podiumPedestal,
-                      { height: 125 },
-                      firstPlace && myStudentId === firstPlace.student_id && styles.podiumPedestalMine,
+                      { height: 112 },
+                      myStudentId === firstPlace.student_id && styles.podiumPedestalMine,
                     ]}
                   />
                 </View>
 
                 {/* 3rd Place (Right - Shortest) */}
                 <View style={styles.podiumCol}>
-                  <View style={styles.medalCircle}>
-                    <Text style={styles.medalIcon}>🥉</Text>
-                  </View>
+                  <Text style={styles.medalIcon}>🥉</Text>
                   <Text style={styles.podiumStudentName} numberOfLines={1}>
-                    {thirdPlace ? thirdPlace.full_name : '—'}
+                    {thirdPlace.full_name}
                   </Text>
-                  <Text style={styles.podiumPts}>
-                    {thirdPlace ? thirdPlace.total_points : 0}
-                  </Text>
+                  <Text style={styles.podiumPts}>{thirdPlace.total_points}</Text>
                   <View
                     style={[
                       styles.podiumPedestal,
-                      { height: 75 },
-                      thirdPlace && myStudentId === thirdPlace.student_id && styles.podiumPedestalMine,
+                      { height: 64 },
+                      myStudentId === thirdPlace.student_id && styles.podiumPedestalMine,
                     ]}
                   />
                 </View>
@@ -738,95 +728,87 @@ export const LeaderboardScreen: React.FC = () => {
               <EmptyState icon={Trophy} message="No class rankings yet." />
             ) : (
               <View style={styles.tableCard}>
-                {/* Table Header */}
-                <View style={styles.tableHeaderRow}>
-                  <Text style={[styles.thCell, styles.colClassRank]}>Rank</Text>
-                  <Text style={[styles.thCell, styles.colClassName]}>Name</Text>
-                  <Text style={[styles.thCell, styles.colClassHouse]}>House</Text>
-                  <Text style={[styles.thCell, styles.colClassPoints]}>Points</Text>
-                </View>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tableScrollContent}>
+                  <View style={styles.tableInner}>
+                    {/* Table Header */}
+                    <View style={styles.tableHeaderRow}>
+                      <Text style={[styles.thCell, styles.colClassRank]}>Rank</Text>
+                      <Text style={[styles.thCell, styles.colClassName]}>Name</Text>
+                      <Text style={[styles.thCell, styles.colClassHouse]}>House</Text>
+                      <Text style={[styles.thCell, styles.colClassPoints]}>Points</Text>
+                    </View>
 
-                {/* Table Rows with dynamic class leaderboard */}
-                {classRows.map((item) => {
-                  const isYou = myStudentId != null && item.student_id === myStudentId;
-                  const houseColorVal = getHouseColor(item.house);
+                    {/* Table Rows with dynamic class leaderboard */}
+                    {classRows.map((item, idx) => {
+                      const isYou = myStudentId != null && item.student_id === myStudentId;
+                      const houseColorVal = getHouseColor(item.house);
+                      const isLast = idx === classRows.length - 1;
 
-                  return (
-                    <View
-                      key={item.student_id}
-                      style={[styles.tableRow, isYou && styles.tableRowHighlight]}
-                    >
-                      <Text
-                        style={[
-                          styles.tdRank,
-                          styles.colClassRank,
-                          isYou && styles.textHighlight,
-                        ]}
-                      >
-                        #{item.rank}
-                      </Text>
-                      <View style={[styles.colClassName, styles.nameCellWrapper]}>
-                        <View style={styles.nameRowInline}>
-                          <Text
-                            style={[styles.tdNameText, isYou && styles.textHighlight]}
-                            numberOfLines={1}
-                          >
-                            {item.full_name}
+                      return (
+                        <View
+                          key={item.student_id}
+                          style={[
+                            styles.tableRow,
+                            isLast && styles.tableRowLast,
+                            isYou && styles.tableRowHighlight,
+                          ]}
+                        >
+                          <Text style={[styles.tdRank, styles.colClassRank]}>
+                            #{item.rank}
                           </Text>
-                          {isYou && <Text style={styles.youInlineText}>(you)</Text>}
-                        </View>
+                          <View style={[styles.colClassName, styles.nameCellWrapper]}>
+                            <View style={styles.nameRowInline}>
+                              <Text style={styles.tdNameText} numberOfLines={1}>
+                                {item.full_name}
+                              </Text>
+                              {isYou && <Text style={styles.youInlineText}>(you)</Text>}
+                            </View>
 
-                        {/* Dynamic D, L, H breakdown badges */}
-                        {(item.discipline_pts !== 0 ||
-                          item.literacy_pts !== 0 ||
-                          item.habits_pts !== 0) && (
-                          <View style={styles.categoryPillsRow}>
-                            {item.discipline_pts !== 0 && (
-                              <View style={styles.categoryPillDiscipline}>
-                                <Text style={styles.categoryPillDisciplineText}>
-                                  D {item.discipline_pts}
-                                </Text>
-                              </View>
-                            )}
-                            {item.literacy_pts !== 0 && (
-                              <View style={styles.categoryPillLiteracy}>
-                                <Text style={styles.categoryPillLiteracyText}>
-                                  L {item.literacy_pts}
-                                </Text>
-                              </View>
-                            )}
-                            {item.habits_pts !== 0 && (
-                              <View style={styles.categoryPillHabits}>
-                                <Text style={styles.categoryPillHabitsText}>
-                                  H {item.habits_pts}
-                                </Text>
+                            {(item.discipline_pts !== 0 ||
+                              item.literacy_pts !== 0 ||
+                              item.habits_pts !== 0) && (
+                              <View style={styles.categoryPillsRow}>
+                                {item.discipline_pts !== 0 && (
+                                  <View style={styles.categoryPillDiscipline}>
+                                    <Text style={styles.categoryPillDisciplineText}>
+                                      D {item.discipline_pts}
+                                    </Text>
+                                  </View>
+                                )}
+                                {item.literacy_pts !== 0 && (
+                                  <View style={styles.categoryPillLiteracy}>
+                                    <Text style={styles.categoryPillLiteracyText}>
+                                      L {item.literacy_pts}
+                                    </Text>
+                                  </View>
+                                )}
+                                {item.habits_pts !== 0 && (
+                                  <View style={styles.categoryPillHabits}>
+                                    <Text style={styles.categoryPillHabitsText}>
+                                      H {item.habits_pts}
+                                    </Text>
+                                  </View>
+                                )}
                               </View>
                             )}
                           </View>
-                        )}
-                      </View>
-                      <Text
-                        style={[
-                          styles.tdHouse,
-                          styles.colClassHouse,
-                          { color: houseColorVal },
-                        ]}
-                      >
-                        {item.house ?? '—'}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.tdPoints,
-                          styles.colClassPoints,
-                          isYou && styles.textHighlight,
-                          { fontFamily: FONTS.consolas },
-                        ]}
-                      >
-                        {item.total_points}
-                      </Text>
-                    </View>
-                  );
-                })}
+                          <Text
+                            style={[
+                              styles.tdHouse,
+                              styles.colClassHouse,
+                              { color: houseColorVal },
+                            ]}
+                          >
+                            {item.house ?? '—'}
+                          </Text>
+                          <Text style={[styles.tdPoints, styles.colClassPoints]}>
+                            {item.total_points}
+                          </Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                </ScrollView>
               </View>
             )}
           </View>
@@ -845,14 +827,9 @@ export const LeaderboardScreen: React.FC = () => {
                     key={item.id ?? index}
                     style={[styles.historyRow, isLast && styles.historyRowLast]}
                   >
-                    <View style={{ flex: 1, marginRight: 12 }}>
-                      <Text style={styles.historyItemTitle} numberOfLines={1}>
-                        {item.source_label}
-                      </Text>
-                      {item.source_date ? (
-                        <Text style={styles.historyItemDate}>{item.source_date}</Text>
-                      ) : null}
-                    </View>
+                    <Text style={styles.historyItemTitle} numberOfLines={1}>
+                      {item.source_label}
+                    </Text>
                     <Text
                       style={[
                         styles.historyPointsBadge,
@@ -877,7 +854,7 @@ export const LeaderboardScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F8FAFC',
   },
   scroll: {
     flex: 1,
@@ -888,7 +865,7 @@ const styles = StyleSheet.create({
     paddingBottom: 108,
   },
   headerBox: {
-    marginBottom: 16,
+    marginBottom: 24,
   },
   pageTitle: {
     fontFamily: FONTS.title,
@@ -901,85 +878,62 @@ const styles = StyleSheet.create({
   pageSubtitle: {
     fontFamily: FONTS.regular,
     fontSize: 14,
-    color: '#64748B',
+    color: '#475569',
     marginTop: 4,
   },
   pointsCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    backgroundColor: SEC_HS.cream,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    paddingVertical: 20,
-    paddingHorizontal: 18,
-    marginBottom: 20,
+    borderColor: SEC_HS.border,
+    padding: 20,
+    marginBottom: 16,
   },
   pointsBigText: {
-    fontFamily: FONTS.title,
-    fontSize: 34,
-    fontWeight: '800',
-    color: '#0F172A',
-    marginBottom: 2,
-    letterSpacing: -0.5,
+    fontFamily: FONTS.consolas,
+    fontSize: 36,
+    lineHeight: 40,
+    fontWeight: '700',
+    color: SEC_HS.navy,
   },
   pointsConsolasNumberBig: {
     fontFamily: FONTS.consolas,
-    fontSize: 34,
-    fontWeight: '800',
-    color: '#0F172A',
+    fontSize: 36,
+    lineHeight: 40,
+    fontWeight: '700',
+    color: SEC_HS.navy,
   },
   pointsConsolasNumber: {
     fontFamily: FONTS.consolas,
     fontWeight: '700',
   },
   pointsLabel: {
-    fontFamily: FONTS.medium,
-    fontSize: 13,
-    color: '#64748B',
-    marginBottom: 8,
+    fontFamily: FONTS.regular,
+    fontSize: 12,
+    color: SEC_HS.muted,
+    marginTop: 4,
+  },
+  pointsSubRow: {
+    marginTop: 12,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
   },
   pointsSubDetail: {
-    fontFamily: FONTS.medium,
-    fontSize: 12.5,
-    fontWeight: '600',
-    color: '#64748B',
-  },
-  pointsCategoryLabelD: {
-    fontFamily: FONTS.bold,
-    fontWeight: '700',
-    color: '#7E22CE',
-  },
-  pointsCategoryNumD: {
-    color: '#7E22CE',
-  },
-  pointsCategoryLabelL: {
-    fontFamily: FONTS.bold,
-    fontWeight: '700',
-    color: '#0F766E',
-  },
-  pointsCategoryNumL: {
-    color: '#0F766E',
-  },
-  pointsCategoryLabelH: {
-    fontFamily: FONTS.bold,
-    fontWeight: '700',
-    color: '#15803D',
-  },
-  pointsCategoryNumH: {
-    color: '#15803D',
-  },
-  pointsSubDetailDot: {
-    color: '#CBD5E1',
+    fontFamily: FONTS.regular,
+    fontSize: 11,
+    color: SEC_HS.muted,
   },
   tabsRow: {
     flexDirection: 'row',
     borderBottomWidth: 1,
     borderBottomColor: '#E2E8F0',
     marginBottom: 16,
+    gap: 4,
   },
   tabButton: {
     paddingVertical: 10,
     paddingHorizontal: 16,
-    marginRight: 8,
     borderBottomWidth: 2,
     borderBottomColor: 'transparent',
   },
@@ -989,13 +943,13 @@ const styles = StyleSheet.create({
   tabText: {
     fontFamily: FONTS.medium,
     fontSize: 14,
-    fontWeight: '600',
-    color: '#64748B',
+    fontWeight: '500',
+    color: '#475569',
   },
   tabTextActive: {
-    fontFamily: FONTS.bold,
+    fontFamily: FONTS.medium,
     color: '#2563EB',
-    fontWeight: '700',
+    fontWeight: '500',
   },
   loadingContainer: {
     paddingVertical: 40,
@@ -1006,48 +960,35 @@ const styles = StyleSheet.create({
   loadingText: {
     fontFamily: FONTS.medium,
     fontSize: 13,
-    color: '#64748B',
+    color: SEC_HS.muted,
   },
   tabContentContainer: {
-    paddingTop: 4,
-  },
-  emptyCard: {
-    backgroundColor: '#FAF8F5',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#EFECE6',
-    padding: 24,
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  emptyText: {
-    fontFamily: FONTS.medium,
-    fontSize: 13,
-    color: '#64748B',
+    paddingTop: 0,
   },
   houseList: {
-    gap: 12,
+    gap: 16,
     marginBottom: 16,
   },
   houseCard: {
-    backgroundColor: '#FAF8F5',
-    borderRadius: 16,
+    backgroundColor: SEC_HS.cream,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#EFECE6',
+    borderColor: SEC_HS.border,
     padding: 16,
   },
   houseCardMine: {
-    backgroundColor: '#EEF2F8',
-    borderColor: '#1B2D4F',
+    backgroundColor: SEC_HS.navyBg,
+    borderColor: SEC_HS.navy,
   },
   houseCardSelected: {
-    borderColor: '#94A3B8',
+    borderColor: SEC_HS.muted,
   },
   houseHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
+    gap: 8,
+    marginBottom: 8,
   },
   houseLeftGroup: {
     flexDirection: 'row',
@@ -1056,67 +997,67 @@ const styles = StyleSheet.create({
   },
   houseRank: {
     fontFamily: FONTS.bold,
-    fontSize: 13.5,
+    fontSize: 12,
     fontWeight: '700',
-    color: '#64748B',
-    width: 24,
+    color: SEC_HS.muted,
+    width: 20,
   },
   houseDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
   },
   houseName: {
-    fontFamily: FONTS.bold,
-    fontSize: 14.5,
-    fontWeight: '700',
-    color: '#0F172A',
+    fontFamily: FONTS.semiBold,
+    fontSize: 14,
+    fontWeight: '600',
+    color: SEC_HS.text,
   },
   housePoints: {
-    fontFamily: FONTS.bold,
+    fontFamily: FONTS.consolas,
     fontSize: 14,
     fontWeight: '700',
-    color: '#0F172A',
+    color: SEC_HS.text,
   },
   progressTrack: {
     height: 10,
-    borderRadius: 5,
-    backgroundColor: '#F5EFE6',
+    borderRadius: 999,
+    backgroundColor: SEC_HS.warm,
     overflow: 'hidden',
-    marginBottom: 8,
     justifyContent: 'center',
   },
   progressFill: {
     height: '100%',
-    borderRadius: 5,
+    borderRadius: 999,
   },
   houseMembersText: {
     fontFamily: FONTS.regular,
-    fontSize: 12,
-    color: '#64748B',
+    fontSize: 11,
+    color: SEC_HS.muted,
+    marginTop: 8,
   },
   contributorsCard: {
-    backgroundColor: '#FAF8F5',
-    borderRadius: 16,
+    backgroundColor: SEC_HS.cream,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#EFECE6',
-    padding: 16,
+    borderColor: SEC_HS.border,
+    padding: 20,
     marginBottom: 16,
   },
   contributorsTitle: {
-    fontFamily: FONTS.bold,
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: '#0F172A',
+    fontFamily: FONTS.semiBold,
+    fontSize: 14,
+    fontWeight: '600',
+    color: SEC_HS.text,
     marginBottom: 12,
   },
   contributorsEmptyText: {
     fontFamily: FONTS.regular,
-    fontSize: 13,
-    color: '#64748B',
+    fontSize: 14,
+    color: SEC_HS.muted,
   },
   contributorsList: {
-    gap: 10,
+    gap: 8,
   },
   contributorRow: {
     flexDirection: 'row',
@@ -1130,103 +1071,133 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   contributorRank: {
-    fontFamily: FONTS.bold,
-    fontSize: 12,
-    color: '#64748B',
-    width: 26,
+    fontFamily: FONTS.regular,
+    fontSize: 14,
+    color: SEC_HS.muted,
+    marginRight: 8,
   },
   contributorName: {
-    fontFamily: FONTS.medium,
-    fontSize: 13,
-    color: '#0F172A',
-    fontWeight: '600',
+    fontFamily: FONTS.regular,
+    fontSize: 14,
+    color: SEC_HS.text,
     flexShrink: 1,
   },
   contributorClass: {
     fontFamily: FONTS.regular,
-    fontSize: 12,
-    color: '#64748B',
+    fontSize: 14,
+    color: SEC_HS.muted,
   },
   contributorPoints: {
     fontFamily: FONTS.consolas,
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: '#0F172A',
+    fontSize: 14,
+    fontWeight: '600',
+    color: SEC_HS.text,
   },
   historyCard: {
-    backgroundColor: '#FAF8F5',
-    borderRadius: 16,
+    backgroundColor: SEC_HS.cream,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#EFECE6',
-    paddingHorizontal: 20,
-    paddingVertical: 18,
-    marginTop: 8,
+    borderColor: SEC_HS.border,
+    padding: 20,
+    marginTop: 16,
     marginBottom: 20,
   },
   historyTitle: {
-    fontFamily: FONTS.title,
-    fontSize: 16,
-    lineHeight: 22,
-    fontWeight: '700',
-    color: '#0F172A',
-    marginBottom: 6,
+    fontFamily: FONTS.semiBold,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '600',
+    color: SEC_HS.text,
+    marginBottom: 12,
   },
   historyEmptyText: {
     fontFamily: FONTS.regular,
-    fontSize: 13.5,
-    color: '#64748B',
+    fontSize: 14,
+    color: SEC_HS.muted,
   },
   historyRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 12,
+    gap: 12,
+    paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#EFECE6',
+    borderBottomColor: SEC_HS.border,
   },
   historyRowLast: {
     borderBottomWidth: 0,
   },
   historyItemTitle: {
+    flex: 1,
     fontFamily: FONTS.regular,
-    fontSize: 13.5,
-    lineHeight: 19,
-    color: '#1E293B',
-  },
-  historyItemDate: {
-    fontFamily: FONTS.regular,
-    fontSize: 11,
-    color: '#64748B',
-    marginTop: 2,
+    fontSize: 13,
+    lineHeight: 18,
+    color: SEC_HS.text,
   },
   historyPointsBadge: {
     fontFamily: FONTS.consolas,
-    fontSize: 15,
+    fontSize: 13,
     fontWeight: '700',
-    color: '#15803D',
+    color: SEC_HS.green,
+    flexShrink: 0,
   },
   historyPointsBadgeNegative: {
-    color: '#B91C1C',
+    color: SEC_HS.red,
   },
   sectionSubtitle: {
-    fontFamily: FONTS.semiBold,
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#64748B',
-    marginBottom: 12,
+    fontFamily: FONTS.regular,
+    fontSize: 14,
+    color: SEC_HS.muted,
+    marginBottom: 16,
   },
   classHeaderTitle: {
-    fontFamily: FONTS.title,
+    fontFamily: FONTS.regular,
     fontSize: 14,
-    fontWeight: '700',
-    color: '#0F172A',
-    marginBottom: 2,
+    color: SEC_HS.muted,
+    marginBottom: 8,
   },
   classHeaderSub: {
     fontFamily: FONTS.regular,
     fontSize: 12,
-    color: '#64748B',
-    marginBottom: 20,
+    color: SEC_HS.muted,
+    marginBottom: 16,
+  },
+  podiumSmallWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 12,
+    marginBottom: 24,
+  },
+  podiumSmallCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 16,
+    minWidth: 120,
+    alignItems: 'center',
+  },
+  podiumSmallCardMine: {
+    borderWidth: 2,
+    borderColor: '#2563EB',
+  },
+  podiumSmallMedal: {
+    fontSize: 24,
+  },
+  podiumSmallName: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0F172A',
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  podiumSmallPts: {
+    fontFamily: FONTS.bold,
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#2563EB',
   },
   podiumContainer: {
     flexDirection: 'row',
@@ -1234,36 +1205,34 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 12,
     marginBottom: 24,
-    paddingTop: 10,
   },
   podiumCol: {
     flex: 1,
+    maxWidth: 140,
     alignItems: 'center',
   },
-  medalCircle: {
-    marginBottom: 6,
-  },
   medalIcon: {
-    fontSize: 22,
+    fontSize: 20,
+    marginBottom: 4,
   },
   podiumStudentName: {
-    fontFamily: FONTS.bold,
-    fontSize: 11.5,
-    fontWeight: '700',
+    fontFamily: FONTS.semiBold,
+    fontSize: 12,
+    fontWeight: '600',
     color: '#0F172A',
     textAlign: 'center',
-    marginBottom: 2,
+    paddingHorizontal: 4,
   },
   podiumPts: {
-    fontFamily: FONTS.consolas,
-    fontSize: 13.5,
-    fontWeight: '800',
+    fontFamily: FONTS.bold,
+    fontSize: 14,
+    fontWeight: '700',
     color: '#2563EB',
-    marginBottom: 6,
+    marginBottom: 8,
   },
   podiumPedestal: {
     width: '100%',
-    backgroundColor: '#E0E7FF',
+    backgroundColor: '#E2E8F0',
     borderTopLeftRadius: 8,
     borderTopRightRadius: 8,
   },
@@ -1272,39 +1241,45 @@ const styles = StyleSheet.create({
   },
   tableCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    marginBottom: 20,
-    ...SHADOWS.sm,
+    borderColor: SEC_HS.border,
+    overflow: 'hidden',
+  },
+  tableScrollContent: {
+    flexGrow: 1,
+  },
+  tableInner: {
+    minWidth: '100%',
   },
   tableHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    paddingVertical: 12,
+    backgroundColor: '#FFFFFF',
+    paddingVertical: 10,
     paddingHorizontal: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    borderBottomColor: SEC_HS.border,
   },
   thCell: {
-    fontFamily: FONTS.bold,
+    fontFamily: FONTS.semiBold,
     fontSize: 12,
-    fontWeight: '700',
-    color: '#475569',
+    fontWeight: '600',
+    color: SEC_HS.muted,
   },
   tableRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 12,
+    paddingVertical: 10,
     paddingHorizontal: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    borderBottomColor: SEC_HS.border,
+  },
+  tableRowLast: {
+    borderBottomWidth: 0,
   },
   tableRowHighlight: {
-    backgroundColor: '#EFF6FF',
-    borderLeftWidth: 3.5,
-    borderLeftColor: '#2563EB',
+    backgroundColor: SEC_HS.navyBg,
   },
   nameCellWrapper: {
     flexDirection: 'column',
@@ -1317,125 +1292,121 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   tdNameText: {
-    fontFamily: FONTS.semiBold,
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#0F172A',
+    fontFamily: FONTS.medium,
+    fontSize: 14,
+    fontWeight: '500',
+    color: SEC_HS.text,
     flexShrink: 1,
   },
   youInlineText: {
-    fontFamily: FONTS.semiBold,
-    fontSize: 12.5,
-    fontWeight: '600',
-    color: '#2563EB',
+    fontFamily: FONTS.regular,
+    fontSize: 12,
+    color: SEC_HS.navy,
   },
   categoryPillsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 5,
-    marginTop: 3,
+    gap: 4,
+    marginTop: 4,
   },
   categoryPillDiscipline: {
     backgroundColor: '#F3E8FF',
-    borderRadius: 5,
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
   categoryPillDisciplineText: {
-    fontFamily: FONTS.bold,
+    fontFamily: FONTS.medium,
     fontSize: 11,
-    fontWeight: '700',
-    color: '#7E22CE',
+    fontWeight: '500',
+    color: '#6B21A8',
   },
   categoryPillLiteracy: {
     backgroundColor: '#CCFBF1',
-    borderRadius: 5,
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
   categoryPillLiteracyText: {
-    fontFamily: FONTS.bold,
+    fontFamily: FONTS.medium,
     fontSize: 11,
-    fontWeight: '700',
-    color: '#0F766E',
+    fontWeight: '500',
+    color: '#115E59',
   },
   categoryPillHabits: {
     backgroundColor: '#DCFCE7',
-    borderRadius: 5,
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
   categoryPillHabitsText: {
-    fontFamily: FONTS.bold,
+    fontFamily: FONTS.medium,
     fontSize: 11,
-    fontWeight: '700',
-    color: '#15803D',
-  },
-  textHighlight: {
-    color: '#1D4ED8',
-    fontWeight: '700',
+    fontWeight: '500',
+    color: '#166534',
   },
   tdRank: {
-    fontFamily: FONTS.bold,
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#64748B',
+    fontFamily: FONTS.medium,
+    fontSize: 14,
+    fontWeight: '500',
+    color: SEC_HS.muted,
   },
   tdClass: {
     fontFamily: FONTS.regular,
-    fontSize: 12,
-    color: '#64748B',
+    fontSize: 14,
+    color: SEC_HS.muted,
   },
   tdHouse: {
-    fontFamily: FONTS.semiBold,
-    fontSize: 12.5,
-    fontWeight: '600',
+    fontFamily: FONTS.medium,
+    fontSize: 14,
+    fontWeight: '500',
   },
   tdPoints: {
     fontFamily: FONTS.consolas,
-    fontSize: 13.5,
-    fontWeight: '800',
-    color: '#0F172A',
+    fontSize: 14,
+    fontWeight: '700',
+    color: SEC_HS.text,
   },
   // Dedicated column layouts for Jenjang Table (5 columns)
   colJenjangRank: {
-    width: 36,
+    width: 44,
   },
   colJenjangName: {
     flex: 1,
-    paddingRight: 6,
+    minWidth: 145,
+    paddingRight: 8,
   },
   colJenjangClass: {
-    width: 74,
+    width: 84,
   },
   colJenjangHouse: {
-    width: 72,
-    textAlign: 'center',
+    width: 92,
   },
   colJenjangPoints: {
-    width: 44,
+    width: 56,
     textAlign: 'right',
   },
   // Dedicated column layouts for Class Table (4 columns)
   colClassRank: {
-    width: 38,
+    width: 44,
   },
   colClassName: {
     flex: 1,
-    paddingRight: 6,
+    minWidth: 165,
+    paddingRight: 8,
   },
   colClassHouse: {
-    width: 90,
-    textAlign: 'center',
+    width: 96,
   },
   colClassPoints: {
-    width: 48,
+    width: 56,
     textAlign: 'right',
   },
 });
