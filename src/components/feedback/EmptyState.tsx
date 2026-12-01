@@ -1,10 +1,10 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, StyleProp, ViewStyle } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { LucideIcon } from 'lucide-react-native';
 import { COLORS, RADIUS, FONTS } from '../../constants/theme';
 
 export interface EmptyStateProps {
-  icon?: keyof typeof Ionicons.glyphMap;
+  icon?: LucideIcon;
   customIcon?: React.ReactNode;
   title?: string;
   message?: string;
@@ -21,7 +21,7 @@ export interface EmptyStateProps {
  * Default: Unboxed, clean, airy layout with Slate typography (#0F172A, #475569, #94A3B8)
  */
 export const EmptyState: React.FC<EmptyStateProps> = ({
-  icon,
+  icon: IconComponent,
   customIcon,
   title,
   message,
@@ -39,8 +39,10 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
     <View style={[styles.container, boxed && styles.boxedContainer, style]}>
       {customIcon ? (
         <View style={[styles.icon, boxed && styles.boxedIcon]}>{customIcon}</View>
-      ) : icon ? (
-        <Ionicons name={icon} size={32} color="#94A3B8" style={[styles.icon, boxed && styles.boxedIcon]} />
+      ) : IconComponent ? (
+        <View style={[styles.icon, boxed && styles.boxedIcon]}>
+          <IconComponent size={32} color="#94A3B8" />
+        </View>
       ) : null}
       <Text style={[styles.title, boxed && styles.boxedTitle]}>{displayTitle}</Text>
       {displayDesc ? <Text style={styles.description}>{displayDesc}</Text> : null}

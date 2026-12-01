@@ -8,7 +8,7 @@ import {
   TouchableWithoutFeedback,
   ScrollView,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { X } from 'lucide-react-native';
 import { COLORS, RADIUS, SHADOWS, SPACING, FONTS } from '../../constants/theme';
 
 export interface ModalSheetProps {
@@ -41,7 +41,7 @@ export const ModalSheet: React.FC<ModalSheetProps> = ({
                   {title}
                 </Text>
                 <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-                  <Ionicons name="close" size={22} color={COLORS.textMain} />
+                  <X size={22} color={COLORS.textMain} />
                 </TouchableOpacity>
               </View>
               <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>

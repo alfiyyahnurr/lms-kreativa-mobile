@@ -1,12 +1,12 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { LucideIcon } from 'lucide-react-native';
 import { COLORS, RADIUS, SHADOWS, SPACING, FONTS } from '../../constants/theme';
 
 export interface StatCardProps {
   value: string | number;
   label: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: LucideIcon;
   iconColor: string;
   iconBgColor: string;
 }
@@ -14,14 +14,14 @@ export interface StatCardProps {
 export const StatCard: React.FC<StatCardProps> = ({
   value,
   label,
-  icon,
+  icon: IconComponent,
   iconColor,
   iconBgColor,
 }) => {
   return (
     <View style={styles.container}>
       <View style={[styles.iconWrap, { backgroundColor: iconBgColor }]}>
-        <Ionicons name={icon} size={22} color={iconColor} />
+        <IconComponent size={22} color={iconColor} />
       </View>
       <View style={styles.textWrap}>
         <Text style={styles.valueText}>{value}</Text>

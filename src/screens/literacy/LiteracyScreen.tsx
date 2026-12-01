@@ -14,7 +14,7 @@ import {
   ActivityIndicator,
   RefreshControl,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { ArrowLeft, Library, ChevronDown, Calendar, Check } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { COLORS, RADIUS, SPACING, SHADOWS, FONTS } from '../../constants/theme';
@@ -757,7 +757,7 @@ export const LiteracyScreen: React.FC = () => {
                   onPress={() => setSelectedEntry(null)}
                   activeOpacity={0.7}
                 >
-                  <Ionicons name="arrow-back" size={16} color="#135E66" style={{ marginRight: 6 }} />
+                  <ArrowLeft size={16} color="#135E66" style={{ marginRight: 6 }} />
                   <Text style={styles.backToLogText}>Back to log</Text>
                 </TouchableOpacity>
 
@@ -857,7 +857,7 @@ export const LiteracyScreen: React.FC = () => {
                   </View>
                 ) : entries.length === 0 ? (
                   <EmptyState
-                    icon="library-outline"
+                    icon={Library}
                     message="No reading entries yet."
                     description="Tap + Add Entry above to log your first reading text."
                   />
@@ -950,7 +950,7 @@ export const LiteracyScreen: React.FC = () => {
                   onPress={handleCancelOrBack}
                   activeOpacity={0.7}
                 >
-                  <Ionicons name="arrow-back" size={16} color="#135E66" style={{ marginRight: 6 }} />
+                  <ArrowLeft size={16} color="#135E66" style={{ marginRight: 6 }} />
                   <Text style={styles.backToLogText}>Back to log</Text>
                 </TouchableOpacity>
 
@@ -1016,7 +1016,7 @@ export const LiteracyScreen: React.FC = () => {
                         >
                           {formData.type || 'Select type...'}
                         </Text>
-                        <Ionicons name="chevron-down" size={15} color="#475569" />
+                        <ChevronDown size={15} color="#475569" />
                       </TouchableOpacity>
                     </View>
 
@@ -1043,7 +1043,7 @@ export const LiteracyScreen: React.FC = () => {
                         >
                           {formData.language || 'Select language...'}
                         </Text>
-                        <Ionicons name="chevron-down" size={15} color="#475569" />
+                        <ChevronDown size={15} color="#475569" />
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -1073,7 +1073,7 @@ export const LiteracyScreen: React.FC = () => {
                         >
                           {formData.genre || 'Select genre'}
                         </Text>
-                        <Ionicons name="chevron-down" size={15} color="#475569" />
+                        <ChevronDown size={15} color="#475569" />
                       </TouchableOpacity>
                     </View>
 
@@ -1108,7 +1108,7 @@ export const LiteracyScreen: React.FC = () => {
                         >
                           {formData.dateFinished ? formatDisplayDate(formData.dateFinished) : 'Select date'}
                         </Text>
-                        <Ionicons name="calendar-outline" size={16} color="#1E293B" />
+                        <Calendar size={16} color="#1E293B" />
                       </TouchableOpacity>
                     </View>
 
@@ -1135,7 +1135,7 @@ export const LiteracyScreen: React.FC = () => {
                         >
                           {formData.rating || 'Rate this'}
                         </Text>
-                        <Ionicons name="chevron-down" size={15} color="#475569" />
+                        <ChevronDown size={15} color="#475569" />
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -1516,7 +1516,7 @@ export const LiteracyScreen: React.FC = () => {
               {/* Volume Target Row */}
               <View style={styles.targetRow}>
                 {isVolumeMet ? (
-                  <Ionicons name="checkmark" size={16} color="#34D399" style={{ marginRight: 2 }} />
+                  <Check size={16} color="#34D399" style={{ marginRight: 2 }} />
                 ) : (
                   <Text style={styles.targetBullet}>○</Text>
                 )}
@@ -1530,7 +1530,7 @@ export const LiteracyScreen: React.FC = () => {
               {/* Genre Variety Target Row */}
               <View style={styles.targetRow}>
                 {isGenreMet ? (
-                  <Ionicons name="checkmark" size={16} color="#34D399" style={{ marginRight: 2 }} />
+                  <Check size={16} color="#34D399" style={{ marginRight: 2 }} />
                 ) : (
                   <Text style={styles.targetBullet}>○</Text>
                 )}
@@ -1544,7 +1544,7 @@ export const LiteracyScreen: React.FC = () => {
               {/* English Percentage Target Row */}
               <View style={styles.targetRow}>
                 {isEnglishMet ? (
-                  <Ionicons name="checkmark" size={16} color="#34D399" style={{ marginRight: 2 }} />
+                  <Check size={16} color="#34D399" style={{ marginRight: 2 }} />
                 ) : (
                   <Text style={styles.targetBullet}>○</Text>
                 )}

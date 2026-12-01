@@ -8,7 +8,7 @@ import {
   ViewStyle,
   TextStyle,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { LucideIcon } from 'lucide-react-native';
 import { COLORS, RADIUS, SPACING, FONTS } from '../../constants/theme';
 
 export interface CustomButtonProps {
@@ -20,7 +20,7 @@ export interface CustomButtonProps {
   fullWidth?: boolean;
   style?: StyleProp<ViewStyle>;
   textStyle?: StyleProp<TextStyle>;
-  icon?: keyof typeof Ionicons.glyphMap;
+  icon?: LucideIcon;
   size?: 'sm' | 'md' | 'lg';
 }
 
@@ -33,7 +33,7 @@ export const CustomButton: React.FC<CustomButtonProps> = ({
   fullWidth = false,
   style,
   textStyle,
-  icon,
+  icon: IconComponent,
   size = 'md',
 }) => {
   const getVariantStyles = () => {
@@ -103,9 +103,8 @@ export const CustomButton: React.FC<CustomButtonProps> = ({
         <ActivityIndicator size="small" color={current.indicator} />
       ) : (
         <>
-          {icon && (
-            <Ionicons
-              name={icon}
+          {IconComponent && (
+            <IconComponent
               size={sz.fontSize + 2}
               color={typeof current.text?.color === 'string' ? current.text.color : '#FFFFFF'}
               style={{ marginRight: 6 }}

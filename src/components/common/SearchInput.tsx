@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, TextInput, StyleSheet, TouchableOpacity } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Search, XCircle } from 'lucide-react-native';
 import { COLORS, RADIUS, SPACING, FONTS } from '../../constants/theme';
 
 export interface SearchInputProps {
@@ -16,7 +16,7 @@ export const SearchInput: React.FC<SearchInputProps> = ({
 }) => {
   return (
     <View style={styles.container}>
-      <Ionicons name="search-outline" size={18} color={COLORS.textLight} style={styles.icon} />
+      <Search size={18} color={COLORS.textLight} style={styles.icon} />
       <TextInput
         style={styles.input}
         value={value}
@@ -28,7 +28,7 @@ export const SearchInput: React.FC<SearchInputProps> = ({
       />
       {value.length > 0 && (
         <TouchableOpacity onPress={() => onChangeText('')} style={styles.clearBtn}>
-          <Ionicons name="close-circle" size={16} color={COLORS.textLight} />
+          <XCircle size={16} color={COLORS.textLight} />
         </TouchableOpacity>
       )}
     </View>

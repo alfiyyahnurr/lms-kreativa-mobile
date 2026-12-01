@@ -1,10 +1,10 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { LucideIcon, WifiOff, RefreshCw } from 'lucide-react-native';
 import { COLORS, RADIUS, SPACING, FONTS } from '../../constants/theme';
 
 export interface ErrorStateProps {
-  icon?: keyof typeof Ionicons.glyphMap;
+  icon?: LucideIcon;
   title?: string;
   subtitle?: string;
   retryLabel?: string;
@@ -12,7 +12,7 @@ export interface ErrorStateProps {
 }
 
 export const ErrorState: React.FC<ErrorStateProps> = ({
-  icon = 'cloud-offline-outline',
+  icon: IconComponent = WifiOff,
   title = 'Something Went Wrong',
   subtitle = 'Unable to load data. Please check your connection and try again.',
   retryLabel = 'Try Again',
@@ -21,7 +21,7 @@ export const ErrorState: React.FC<ErrorStateProps> = ({
   return (
     <View style={styles.container}>
       <View style={styles.iconCircle}>
-        <Ionicons name={icon} size={32} color={COLORS.accentRed} />
+        <IconComponent size={32} color={COLORS.accentRed} />
       </View>
       <Text style={styles.title}>{title}</Text>
       {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
@@ -33,7 +33,7 @@ export const ErrorState: React.FC<ErrorStateProps> = ({
           activeOpacity={0.8}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
-          <Ionicons name="refresh" size={16} color={COLORS.textWhite} style={styles.retryIcon} />
+          <RefreshCw size={16} color={COLORS.textWhite} style={styles.retryIcon} />
           <Text style={styles.retryBtnText}>{retryLabel}</Text>
         </TouchableOpacity>
       )}

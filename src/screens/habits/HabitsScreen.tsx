@@ -9,7 +9,7 @@ import {
   RefreshControl,
   ActivityIndicator,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { ChevronLeft, ChevronRight, Info, Check, Award } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect, useRoute } from '@react-navigation/native';
 import { FONTS, SHADOWS } from '../../constants/theme';
@@ -698,7 +698,7 @@ export const HabitsScreen: React.FC = () => {
                   activeOpacity={0.7}
                   accessibilityLabel="Previous month"
                 >
-                  <Ionicons name="chevron-back" size={16} color={SEC_HS.navy} />
+                  <ChevronLeft size={16} color={SEC_HS.navy} />
                 </TouchableOpacity>
 
                 <Text style={styles.monthTitleText}>{monthTitle(yearMonth)}</Text>
@@ -713,7 +713,7 @@ export const HabitsScreen: React.FC = () => {
                   activeOpacity={0.7}
                   accessibilityLabel="Next month"
                 >
-                  <Ionicons name="chevron-forward" size={16} color={SEC_HS.navy} />
+                  <ChevronRight size={16} color={SEC_HS.navy} />
                 </TouchableOpacity>
               </View>
 
@@ -809,7 +809,7 @@ export const HabitsScreen: React.FC = () => {
             {/* Validation Banner if Future Date is Selected */}
             {isFutureDate && (
               <View style={styles.validationWarningBanner}>
-                <Ionicons name="information-circle-outline" size={16} color={SEC_HS.red} />
+                <Info size={16} color={SEC_HS.red} />
                 <Text style={styles.validationWarningText}>
                   Cannot record habits for future dates. Please select today or a past date.
                 </Text>
@@ -890,7 +890,7 @@ export const HabitsScreen: React.FC = () => {
                                   on && styles.circularCheckActive,
                                 ]}
                               >
-                                {on && <Ionicons name="checkmark" size={14} color="#FFFFFF" />}
+                                {on && <Check size={14} color="#FFFFFF" />}
                               </View>
                             </TouchableOpacity>
                           );
@@ -977,7 +977,7 @@ export const HabitsScreen: React.FC = () => {
                 onPress={() => loadMonth(shiftYearMonth(yearMonth, -1))}
                 activeOpacity={0.7}
               >
-                <Ionicons name="chevron-back" size={15} color={SEC_HS.navy} />
+                <ChevronLeft size={15} color={SEC_HS.navy} />
                 <Text style={styles.monthNavOutlineBtnText}>Prev month</Text>
               </TouchableOpacity>
 
@@ -998,8 +998,7 @@ export const HabitsScreen: React.FC = () => {
                 >
                   Next month
                 </Text>
-                <Ionicons
-                  name="chevron-forward"
+                <ChevronRight
                   size={15}
                   color={!canGoNextMonth ? SEC_HS.muted : SEC_HS.navy}
                 />
@@ -1037,7 +1036,7 @@ export const HabitsScreen: React.FC = () => {
                   <Text style={styles.loadingText}>Loading…</Text>
                 </View>
               ) : sortedLb.length === 0 ? (
-                <EmptyState icon="ribbon-outline" message="No class ranking yet." />
+                <EmptyState icon={Award} message="No class ranking yet." />
               ) : (
                 <View style={styles.rankList}>
                   {sortedLb.slice(0, 15).map((student, idx) => {

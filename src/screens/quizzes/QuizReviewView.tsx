@@ -8,7 +8,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { ArrowLeft } from 'lucide-react-native';
 import { Quiz, QuizReviewResponse } from '../../types';
 import { api } from '../../services/api';
 import { FONTS, SHADOWS } from '../../constants/theme';
@@ -105,7 +105,7 @@ export const QuizReviewView: React.FC<QuizReviewViewProps> = ({
         showsVerticalScrollIndicator={false}
       >
         <TouchableOpacity style={styles.backButton} onPress={onBack} activeOpacity={0.7}>
-          <Ionicons name="arrow-back" size={16} color="#475569" />
+          <ArrowLeft size={16} color="#475569" />
           <Text style={styles.backButtonText}>{backLabel}</Text>
         </TouchableOpacity>
 

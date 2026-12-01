@@ -9,6 +9,7 @@ import {
   RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Trophy } from 'lucide-react-native';
 import { useNavigation, useFocusEffect, useRoute } from '@react-navigation/native';
 import AppHeader from '../../components/navigation/AppHeader';
 import EmptyState from '../../components/feedback/EmptyState';
@@ -442,7 +443,7 @@ export const LeaderboardScreen: React.FC = () => {
         {activeTab === 'house' && !loading && (
           <View style={styles.tabContentContainer}>
             {houses.length === 0 ? (
-              <EmptyState icon="trophy-outline" message="No house points yet." />
+              <EmptyState icon={Trophy} message="No house points yet." />
             ) : (
               <View style={styles.houseList}>
                 {houses.map((house, idx) => {
@@ -549,7 +550,7 @@ export const LeaderboardScreen: React.FC = () => {
             <Text style={styles.sectionSubtitle}>Ranking · {currentLevelLabel}</Text>
 
             {jenjangRows.length === 0 ? (
-              <EmptyState icon="trophy-outline" message="No jenjang rankings yet." />
+              <EmptyState icon={Trophy} message="No jenjang rankings yet." />
             ) : (
               <View style={styles.tableCard}>
                 {/* Table Header */}
@@ -734,7 +735,7 @@ export const LeaderboardScreen: React.FC = () => {
 
             {/* Table below podium matching Web LMS */}
             {classRows.length === 0 ? (
-              <EmptyState icon="trophy-outline" message="No class rankings yet." />
+              <EmptyState icon={Trophy} message="No class rankings yet." />
             ) : (
               <View style={styles.tableCard}>
                 {/* Table Header */}

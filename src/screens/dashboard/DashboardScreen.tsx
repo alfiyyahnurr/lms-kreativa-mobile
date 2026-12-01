@@ -1,6 +1,6 @@
 import React, { useRef, useCallback, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, ActivityIndicator } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { BookOpen, ClipboardList, GraduationCap, Calendar, Trophy, Home } from 'lucide-react-native';
 import { DrawerNavigationProp } from '@react-navigation/drawer';
 import { useNavigation, useFocusEffect, useRoute } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -146,28 +146,28 @@ export const DashboardScreen: React.FC = () => {
           <StatCard
             value={activeCoursesCount}
             label="Active Courses"
-            icon="book-outline"
+            icon={BookOpen}
             iconColor="#2563EB"
             iconBgColor="#EFF6FF"
           />
           <StatCard
             value={pendingAssignmentsCount}
             label="Pending Assignments"
-            icon="clipboard-outline"
+            icon={ClipboardList}
             iconColor="#EA580C"
             iconBgColor="#FFF7ED"
           />
           <StatCard
             value={upcomingExamsCount}
             label="Upcoming Exams"
-            icon="school-outline"
+            icon={GraduationCap}
             iconColor="#9333EA"
             iconBgColor="#FAF5FF"
           />
           <StatCard
             value={sessionsThisWeekCount}
             label="Sessions This Week"
-            icon="calendar-outline"
+            icon={Calendar}
             iconColor="#0D9488"
             iconBgColor="#F0FDF4"
           />
@@ -177,7 +177,7 @@ export const DashboardScreen: React.FC = () => {
         <Card accentBorder="blue" style={styles.sectionCard}>
           <View style={styles.cardHeaderFlex}>
             <View style={styles.labelRow}>
-              <Ionicons name="trophy-outline" size={15} color="#64748B" />
+              <Trophy size={15} color="#64748B" />
               <Text style={styles.cardLabel}>MY POINTS</Text>
             </View>
             <TouchableOpacity onPress={() => (navigation as any).navigate('BoardTab')}>
@@ -198,7 +198,7 @@ export const DashboardScreen: React.FC = () => {
         <Card accentColor="teal" style={styles.sectionCard}>
           <View style={styles.cardHeaderFlex}>
             <View style={styles.labelRow}>
-              <Ionicons name="home-outline" size={15} color="#64748B" />
+              <Home size={15} color="#64748B" />
               <Text style={styles.cardLabel}>HOUSE STANDING</Text>
             </View>
             <TouchableOpacity onPress={() => (navigation as any).navigate('BoardTab')}>

@@ -12,7 +12,7 @@ import {
   Keyboard,
   KeyboardEvent,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { ArrowLeft, Check } from 'lucide-react-native';
 import { FONTS, SHADOWS } from '../../constants/theme';
 import { WeeklyPlanSession } from '../../types';
 import { api } from '../../services/api';
@@ -139,7 +139,7 @@ export const WeeklyPlanDetailView: React.FC<WeeklyPlanDetailViewProps> = ({
           activeOpacity={0.7}
           accessibilityLabel="Back to Weekly Plan"
         >
-          <Ionicons name="arrow-back" size={17} color="#475569" />
+          <ArrowLeft size={17} color="#475569" />
           <Text style={styles.backButtonText}>Back to Weekly Plan</Text>
         </TouchableOpacity>
 
@@ -174,7 +174,7 @@ export const WeeklyPlanDetailView: React.FC<WeeklyPlanDetailViewProps> = ({
               onPress={handleTogglePreDone}
               activeOpacity={0.75}
             >
-              {preDone && <Ionicons name="checkmark" size={15} color="#FFFFFF" />}
+              {preDone && <Check size={15} color="#FFFFFF" />}
               <Text
                 style={[
                   styles.markDoneTextAmber,
@@ -239,7 +239,7 @@ export const WeeklyPlanDetailView: React.FC<WeeklyPlanDetailViewProps> = ({
               onPress={handleTogglePostDone}
               activeOpacity={0.75}
             >
-              {postDone && <Ionicons name="checkmark" size={15} color="#FFFFFF" />}
+              {postDone && <Check size={15} color="#FFFFFF" />}
               <Text
                 style={[
                   styles.markDoneTextGreen,

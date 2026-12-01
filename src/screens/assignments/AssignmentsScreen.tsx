@@ -8,6 +8,7 @@ import {
   RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { FileText } from 'lucide-react-native';
 import { useNavigation, useRoute, RouteProp, useFocusEffect } from '@react-navigation/native';
 import { BottomTabParamList } from '../../types/navigation';
 import { Assignment } from '../../types';
@@ -262,7 +263,7 @@ export const AssignmentsScreen: React.FC = () => {
             />
           ) : assignments.length === 0 ? (
             <EmptyState
-              icon="document-text-outline"
+              icon={FileText}
               message="No assignments found."
             />
           ) : view === 'table' ? (

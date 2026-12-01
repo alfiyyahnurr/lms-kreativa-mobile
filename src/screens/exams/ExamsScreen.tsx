@@ -2,7 +2,6 @@ import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect, useRoute } from '@react-navigation/native';
-import { Ionicons } from '@expo/vector-icons';
 import { useStudentData } from '../../context/StudentDataContext';
 import { ExamItem } from '../../types';
 import AppHeader from '../../components/navigation/AppHeader';

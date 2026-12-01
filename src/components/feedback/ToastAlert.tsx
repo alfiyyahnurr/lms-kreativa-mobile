@@ -8,7 +8,7 @@ import {
   ViewStyle,
   StyleProp,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { CheckCircle2, XCircle, AlertTriangle, Info, X } from 'lucide-react-native';
 import { FONTS } from '../../constants/theme';
 
 export interface ToastAlertProps {
@@ -89,29 +89,30 @@ export const ToastAlert: React.FC<ToastAlertProps> = ({
     switch (type) {
       case 'error':
         return {
-          icon: 'close-circle' as const,
+          Icon: XCircle,
           bg: '#DC2626', // Web LMS bg-red-600
         };
       case 'warning':
         return {
-          icon: 'warning-outline' as const,
+          Icon: AlertTriangle,
           bg: '#D97706',
         };
       case 'info':
         return {
-          icon: 'information-circle-outline' as const,
+          Icon: Info,
           bg: '#135E66',
         };
       case 'success':
       default:
         return {
-          icon: 'checkmark-circle' as const,
+          Icon: CheckCircle2,
           bg: '#16A34A', // Web LMS bg-green-600
         };
     }
   };
 
   const config = getTypeConfig();
+  const StatusIcon = config.Icon;
 
   const getFloatingStyle = (): ViewStyle | undefined => {
     if (!floating) return undefined;
@@ -155,8 +156,7 @@ export const ToastAlert: React.FC<ToastAlertProps> = ({
       ]}
       pointerEvents="auto"
     >
-      <Ionicons
-        name={config.icon}
+      <StatusIcon
         size={18}
         color="#FFFFFF"
         style={styles.icon}
@@ -170,7 +170,7 @@ export const ToastAlert: React.FC<ToastAlertProps> = ({
         activeOpacity={0.7}
         style={styles.closeBtn}
       >
-        <Ionicons name="close" size={16} color="#FFFFFF" />
+        <X size={16} color="#FFFFFF" />
       </TouchableOpacity>
     </Animated.View>
   );

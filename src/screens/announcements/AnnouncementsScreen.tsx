@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect, useRoute } from '@react-navigation/native';
-import { Ionicons } from '@expo/vector-icons';
+import { AlertCircle, Megaphone, X } from 'lucide-react-native';
 import { COLORS, FONTS, SHADOWS } from '../../constants/theme';
 import { api } from '../../services/api';
 import { storage } from '../../services/storage';
@@ -231,7 +231,7 @@ export const AnnouncementsScreen: React.FC = () => {
         {/* Error Notice */}
         {error && !loading ? (
           <View style={styles.errorCard}>
-            <Ionicons name="alert-circle-outline" size={24} color="#B91C1C" />
+            <AlertCircle size={24} color="#B91C1C" />
             <Text style={styles.errorTitle}>Failed to Load Announcements</Text>
             <Text style={styles.errorSubtitle}>{error}</Text>
             <TouchableOpacity style={styles.retryBtn} onPress={loadAnnouncements} activeOpacity={0.7}>
@@ -243,7 +243,7 @@ export const AnnouncementsScreen: React.FC = () => {
         {/* Empty State matching Web LMS */}
         {!loading && !error && filteredItems.length === 0 ? (
           <EmptyState
-            icon="megaphone-outline"
+            icon={Megaphone}
             message={filter === 'unread' ? 'No unread announcements.' : 'No announcements.'}
             description={
               filter === 'unread'
@@ -315,7 +315,7 @@ export const AnnouncementsScreen: React.FC = () => {
                 style={styles.modalCloseIconBtn}
                 activeOpacity={0.7}
               >
-                <Ionicons name="close" size={22} color="#64748B" />
+                <X size={22} color="#64748B" />
               </TouchableOpacity>
             </View>
 

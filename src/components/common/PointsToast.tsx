@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Animated } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { CheckCircle2, XCircle, X } from 'lucide-react-native';
 import { FONTS } from '../../constants/theme';
 import { ToastNotification } from '../../types';
 
@@ -55,7 +55,7 @@ export const PointsToast: React.FC<PointsToastProps> = ({ toast, onDismiss }) =>
 
   const isError = toast.type === 'error';
   const bgColor = isError ? '#DC2626' : '#16A34A';
-  const iconName = isError ? 'close-circle' : 'checkmark-circle';
+  const StatusIcon = isError ? XCircle : CheckCircle2;
 
   return (
     <Animated.View
@@ -69,7 +69,7 @@ export const PointsToast: React.FC<PointsToastProps> = ({ toast, onDismiss }) =>
       ]}
     >
       <View style={styles.contentRow}>
-        <Ionicons name={iconName} size={18} color="#FFFFFF" />
+        <StatusIcon size={18} color="#FFFFFF" />
         <Text style={styles.toastText}>{toast.message}</Text>
         <TouchableOpacity
           onPress={handleClose}
@@ -77,7 +77,7 @@ export const PointsToast: React.FC<PointsToastProps> = ({ toast, onDismiss }) =>
           activeOpacity={0.7}
           style={styles.closeBtn}
         >
-          <Ionicons name="close" size={16} color="#FFFFFF" />
+          <X size={16} color="#FFFFFF" />
         </TouchableOpacity>
       </View>
     </Animated.View>

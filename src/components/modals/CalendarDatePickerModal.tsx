@@ -7,7 +7,7 @@ import {
   TouchableOpacity,
   TouchableWithoutFeedback,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { X, ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { COLORS, RADIUS, SHADOWS, SPACING, FONTS } from '../../constants/theme';
 
 export interface CalendarDatePickerModalProps {
@@ -173,7 +173,7 @@ export const CalendarDatePickerModal: React.FC<CalendarDatePickerModalProps> = (
               <View style={styles.header}>
                 <Text style={styles.title}>{title}</Text>
                 <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.7}>
-                  <Ionicons name="close" size={20} color="#64748B" />
+                  <X size={20} color="#64748B" />
                 </TouchableOpacity>
               </View>
 
@@ -185,7 +185,7 @@ export const CalendarDatePickerModal: React.FC<CalendarDatePickerModalProps> = (
                   activeOpacity={0.7}
                   accessibilityLabel="Previous Month"
                 >
-                  <Ionicons name="chevron-back" size={18} color="#0F172A" />
+                  <ChevronLeft size={18} color="#0F172A" />
                 </TouchableOpacity>
 
                 <Text style={styles.monthLabel}>
@@ -198,7 +198,7 @@ export const CalendarDatePickerModal: React.FC<CalendarDatePickerModalProps> = (
                   activeOpacity={0.7}
                   accessibilityLabel="Next Month"
                 >
-                  <Ionicons name="chevron-forward" size={18} color="#0F172A" />
+                  <ChevronRight size={18} color="#0F172A" />
                 </TouchableOpacity>
               </View>
 

@@ -10,6 +10,7 @@ import {
   AppState,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BookOpen } from 'lucide-react-native';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import Svg, { Defs, LinearGradient as SvgLinearGradient, Stop, Rect } from 'react-native-svg';
 import { useStudentData } from '../../context/StudentDataContext';
@@ -454,7 +455,7 @@ export const CoursesScreen: React.FC = () => {
             />
           ) : courses.length === 0 ? (
             <EmptyState
-              icon="book-outline"
+              icon={BookOpen}
               message="No courses enrolled yet."
             />
           ) : view === 'table' ? (

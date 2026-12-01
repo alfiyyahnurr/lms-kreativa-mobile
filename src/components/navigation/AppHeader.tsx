@@ -7,7 +7,7 @@ import {
   Modal,
   TouchableWithoutFeedback,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Menu, Bell, User, LogOut, X, ArrowRight } from 'lucide-react-native';
 import { DrawerNavigationProp } from '@react-navigation/drawer';
 import { useNavigation } from '@react-navigation/native';
 import { COLORS, RADIUS, SPACING, FONTS, SHADOWS } from '../../constants/theme';
@@ -84,7 +84,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             accessibilityLabel="Open Navigation Drawer"
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <Ionicons name="menu" size={24} color="#475569" />
+            <Menu size={24} color="#475569" />
           </TouchableOpacity>
 
           {showTitle && !!title && (
@@ -105,7 +105,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               accessibilityLabel="Notifications"
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <Ionicons name="notifications-outline" size={22} color="#475569" />
+              <Bell size={22} color="#475569" />
               {effectiveUnread > 0 && (
                 <View style={styles.badge}>
                   <Text style={styles.badgeText}>{effectiveUnread}</Text>
@@ -155,7 +155,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                   onPress={handleNavigateProfile}
                   activeOpacity={0.7}
                 >
-                  <Ionicons name="person-outline" size={18} color="#475569" />
+                  <User size={18} color="#475569" />
                   <Text style={styles.userMenuItemText}>Profile</Text>
                 </TouchableOpacity>
 
@@ -168,7 +168,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                   }}
                   activeOpacity={0.7}
                 >
-                  <Ionicons name="log-out-outline" size={18} color="#DC2626" />
+                  <LogOut size={18} color="#DC2626" />
                   <Text style={styles.userMenuLogoutText}>Sign Out</Text>
                 </TouchableOpacity>
               </View>
@@ -194,7 +194,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                     onPress={() => setConfirmLogoutVisible(false)}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   >
-                    <Ionicons name="close" size={20} color="#64748B" />
+                    <X size={20} color="#64748B" />
                   </TouchableOpacity>
                 </View>
 
@@ -258,7 +258,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           activeOpacity={0.8}
         >
           <Text style={styles.viewAllAnnouncementsText}>View All Announcements</Text>
-          <Ionicons name="arrow-forward" size={15} color={COLORS.primary} />
+          <ArrowRight size={15} color={COLORS.primary} />
         </TouchableOpacity>
       </ModalSheet>
     </>

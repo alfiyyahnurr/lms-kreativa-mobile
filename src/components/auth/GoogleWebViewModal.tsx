@@ -11,7 +11,7 @@ import {
   StatusBar as RNStatusBar,
 } from 'react-native';
 import { WebView, WebViewNavigation } from 'react-native-webview';
-import { Ionicons } from '@expo/vector-icons';
+import { X } from 'lucide-react-native';
 import { REGISTERED_STUDENTS_DB } from '../../services/api';
 
 const SafeWebView = WebView as unknown as React.ComponentType<any>;
@@ -491,7 +491,7 @@ export const GoogleWebViewModal: React.FC<GoogleWebViewModalProps> = ({
           activeOpacity={0.7}
           accessibilityLabel="Close sign-in window"
         >
-          <Ionicons name="close" size={20} color="#334155" />
+          <X size={20} color="#334155" />
         </TouchableOpacity>
 
         {/* Loading Indicator Bar when already on Google */}

@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { HelpCircle } from 'lucide-react-native';
 import { useNavigation, useFocusEffect, useRoute } from '@react-navigation/native';
 import { FONTS, SHADOWS } from '../../constants/theme';
 import { Quiz } from '../../types';
@@ -290,7 +291,7 @@ export const QuizzesScreen: React.FC = () => {
           />
         ) : quizzes.length === 0 ? (
           <EmptyState
-            icon="help-circle-outline"
+            icon={HelpCircle}
             message="No quizzes available."
           />
         ) : view === 'table' ? (
