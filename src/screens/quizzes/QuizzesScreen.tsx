@@ -18,7 +18,6 @@ import AppHeader from '../../components/navigation/AppHeader';
 import EmptyState from '../../components/feedback/EmptyState';
 import ErrorState from '../../components/feedback/ErrorState';
 import CardSkeleton from '../../components/feedback/CardSkeleton';
-import QuizTakingScreen from './QuizTakingScreen';
 import QuizReviewView from './QuizReviewView';
 import ViewToggle from '../../components/common/ViewToggle';
 import DataTable, { TableColumn } from '../../components/common/DataTable';
@@ -147,12 +146,18 @@ export const QuizzesScreen: React.FC = () => {
     }
   }, [route.params?.resetKey]);
 
-  const handleOpenQuiz = useCallback(
+  const handleOpenReview = useCallback(
     (quiz: Quiz) => {
+      const st = quiz.attempt_status || (quiz.status !== 'not started' ? quiz.status : null);
+      const canReview = st === 'completed' || st === 'pending_grade';
+      if (!canReview) {
+        return;
+      }
       if (quiz.course_id) {
         navigation.navigate('CoursesTab', {
           courseId: quiz.course_id,
           quizId: quiz.id,
+          reviewQuiz: quiz,
           isDetail: true,
         });
         return;
@@ -163,47 +168,15 @@ export const QuizzesScreen: React.FC = () => {
   );
 
   if (activeQuiz) {
-    const st = activeQuiz.attempt_status || activeQuiz.status;
-    const isReview = st === 'completed' || st === 'pending_grade';
-    if (isReview) {
-      return (
-        <SafeAreaView style={styles.container} edges={['top']}>
-          <AppHeader title="Quizzes" />
-          <QuizReviewView
-            quiz={activeQuiz}
-            backLabel="Back to Quizzes"
-            onBack={() => {
-              setActiveQuiz(null);
-              void fetchQuizzes(true);
-            }}
-          />
-        </SafeAreaView>
-      );
-    }
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
         <AppHeader title="Quizzes" />
-        <QuizTakingScreen
+        <QuizReviewView
           quiz={activeQuiz}
           backLabel="Back to Quizzes"
           onBack={() => {
             setActiveQuiz(null);
             void fetchQuizzes(true);
-          }}
-          onComplete={(_score, submittedAttemptId) => {
-            void fetchQuizzes(true);
-            if (submittedAttemptId) {
-              setActiveQuiz((prev) =>
-                prev
-                  ? {
-                      ...prev,
-                      attempt_id: submittedAttemptId,
-                      attempt_status: 'completed',
-                      status: 'completed',
-                    }
-                  : null
-              );
-            }
           }}
         />
       </SafeAreaView>
@@ -324,7 +297,6 @@ export const QuizzesScreen: React.FC = () => {
           <DataTable
             columns={columns}
             data={quizzes}
-            onRowPress={handleOpenQuiz}
           />
         ) : (
           <View style={styles.cardList}>
@@ -332,12 +304,7 @@ export const QuizzesScreen: React.FC = () => {
               const st = quiz.attempt_status || (quiz.status !== 'not started' ? quiz.status : null);
               const canReview = st === 'completed' || st === 'pending_grade';
               return (
-                <TouchableOpacity
-                  key={quiz.id}
-                  style={styles.quizCard}
-                  onPress={() => handleOpenQuiz(quiz)}
-                  activeOpacity={0.8}
-                >
+                <View key={quiz.id} style={styles.quizCard}>
                   <View style={styles.quizCardInner}>
                     <View style={styles.quizCardMain}>
                       <Text style={styles.quizTitle} numberOfLines={2}>
@@ -355,11 +322,17 @@ export const QuizzesScreen: React.FC = () => {
                         {attemptLabel(st)}
                       </Badge>
                       {canReview && (
-                        <Text style={styles.hasilLink}>Hasil</Text>
+                        <TouchableOpacity
+                          onPress={() => handleOpenReview(quiz)}
+                          activeOpacity={0.7}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        >
+                          <Text style={styles.hasilLink}>Hasil</Text>
+                        </TouchableOpacity>
                       )}
                     </View>
                   </View>
-                </TouchableOpacity>
+                </View>
               );
             })}
           </View>
@@ -416,14 +389,10 @@ const styles = StyleSheet.create({
     ...SHADOWS.sm,
   },
   quizCardInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
+    flexDirection: 'column',
+    gap: 8,
   },
-  quizCardMain: {
-    flex: 1,
-  },
+  quizCardMain: {},
   quizTitle: {
     fontFamily: FONTS.medium,
     fontSize: 14,
@@ -442,7 +411,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    justifyContent: 'flex-end',
     gap: 8,
   },
   quizScoreText: {

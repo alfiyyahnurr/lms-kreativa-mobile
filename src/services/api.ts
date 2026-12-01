@@ -861,7 +861,7 @@ export const api = {
             material_count: materialsList.length,
             courseName: raw.course_name || course?.name || 'Course',
             classCode: raw.class_name || course?.class || 'Class',
-            academicYear: '2026/2027',
+            academicYear: raw.academic_year || '',
             beforeClass: {
               activityType: raw.pre_learning_type || (preEnabled ? 'Pre-Learning' : 'None'),
               duration: raw.pre_learning_minutes ? `${raw.pre_learning_minutes} mins` : (preEnabled ? '15 mins' : '—'),
@@ -1000,15 +1000,7 @@ export const api = {
         `/api/calendar?start=${encodeURIComponent(start || '2026-09-01')}&end=${encodeURIComponent(end || '2026-10-01')}`,
         'GET',
         undefined,
-        [
-          {
-            id: 'cal-1',
-            title: 'Term 1 Midterm Assessment Week',
-            start: start || '2026-09-01T00:00:00.000Z',
-            end: end || '2026-10-01T00:00:00.000Z',
-            type: 'exam',
-          },
-        ]
+        []
       );
     },
   },

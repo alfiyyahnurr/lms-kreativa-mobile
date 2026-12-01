@@ -7,15 +7,17 @@ import {
   TouchableOpacity,
   RefreshControl,
   Image,
+  AppState,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import Svg, { Defs, LinearGradient as SvgLinearGradient, Stop, Rect } from 'react-native-svg';
 import { useStudentData } from '../../context/StudentDataContext';
-import { Course } from '../../types';
+import { Course, Quiz } from '../../types';
 import { FONTS, SHADOWS } from '../../constants/theme';
 import AppHeader from '../../components/navigation/AppHeader';
 import CourseDetailView from './CourseDetailView';
+import QuizReviewView from '../quizzes/QuizReviewView';
 import EmptyState from '../../components/feedback/EmptyState';
 import ErrorState from '../../components/feedback/ErrorState';
 import CardSkeleton from '../../components/feedback/CardSkeleton';
@@ -155,12 +157,15 @@ export const CoursesScreen: React.FC = () => {
 
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
   const [pendingQuizId, setPendingQuizId] = useState<number | null>(null);
+  const [pendingReviewQuiz, setPendingReviewQuiz] = useState<Quiz | null>(null);
   const [view, setView] = useViewPreference('courses');
   const [localRefreshing, setLocalRefreshing] = useState(false);
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const scrollRef = useRef<any>(null);
   const isFetchingRef = useRef(false);
+  const lastRefreshAtRef = useRef<number>(0);
+  const appStateRef = useRef(AppState.currentState);
 
   // Focus effect: fetch fresh courses on focus and reset detail view on blur
   useFocusEffect(
@@ -169,11 +174,13 @@ export const CoursesScreen: React.FC = () => {
       if (!route.params?.isDetail) {
         setSelectedCourse(null);
         setPendingQuizId(null);
+        setPendingReviewQuiz(null);
       }
       scrollRef.current?.scrollTo({ y: 0, animated: false });
 
       if (!isFetchingRef.current) {
         isFetchingRef.current = true;
+        lastRefreshAtRef.current = Date.now();
         fetchCourses()
           .catch(() => { })
           .finally(() => {
@@ -185,16 +192,41 @@ export const CoursesScreen: React.FC = () => {
         isFetchingRef.current = false;
         setSelectedCourse(null);
         setPendingQuizId(null);
+        setPendingReviewQuiz(null);
         scrollRef.current?.scrollTo({ y: 0, animated: false });
       };
     }, [fetchCourses, route.params?.isDetail])
   );
+
+  // Auto-refresh courses when app returns to foreground (with 10s cooldown & mutex)
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      const prevState = appStateRef.current;
+      appStateRef.current = nextState;
+      if (
+        (prevState === 'background' || prevState === 'inactive') &&
+        nextState === 'active' &&
+        !isFetchingRef.current &&
+        Date.now() - lastRefreshAtRef.current > 10_000
+      ) {
+        isFetchingRef.current = true;
+        lastRefreshAtRef.current = Date.now();
+        fetchCourses(true)
+          .catch(() => {})
+          .finally(() => {
+            isFetchingRef.current = false;
+          });
+      }
+    });
+    return () => sub.remove();
+  }, [fetchCourses]);
 
   // Tab reset handler
   useEffect(() => {
     const unsubscribe = navigation?.addListener?.('tabPress', () => {
       setSelectedCourse(null);
       setPendingQuizId(null);
+      setPendingReviewQuiz(null);
       scrollRef.current?.scrollTo({ y: 0, animated: false });
     });
     return unsubscribe;
@@ -205,30 +237,43 @@ export const CoursesScreen: React.FC = () => {
     if (route.params?.resetKey) {
       setSelectedCourse(null);
       setPendingQuizId(null);
+      setPendingReviewQuiz(null);
       scrollRef.current?.scrollTo({ y: 0, animated: false });
     }
   }, [route.params?.resetKey]);
 
-  // Deep-link from AssignmentDetailView ("Back to Course") or QuizzesScreen
+  // Deep-link from AssignmentDetailView ("Back to Course") or QuizzesScreen ("Hasil")
   useEffect(() => {
+    if (route.params?.reviewQuiz) {
+      setPendingReviewQuiz(route.params.reviewQuiz);
+    }
     if (route.params?.courseId && courses.length > 0) {
       const found = courses.find((c) => Number(c.id) === Number(route.params.courseId));
       if (found) {
         setSelectedCourse(found);
         setPendingQuizId(route.params?.quizId ?? null);
-        navigation.setParams({ isDetail: true, courseId: undefined, quizId: undefined });
+        navigation.setParams({
+          isDetail: true,
+          courseId: undefined,
+          quizId: undefined,
+          reviewQuiz: undefined,
+        });
       }
     }
-  }, [route.params?.courseId, route.params?.quizId, courses, navigation]);
+  }, [route.params?.courseId, route.params?.quizId, route.params?.reviewQuiz, courses, navigation]);
 
   // Handle pull to refresh
   const handleRefresh = async () => {
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
+    lastRefreshAtRef.current = Date.now();
     setLocalRefreshing(true);
     try {
       await fetchCourses(true);
     } catch {
       // ignore
     } finally {
+      isFetchingRef.current = false;
       setLocalRefreshing(false);
     }
   };
@@ -329,17 +374,46 @@ export const CoursesScreen: React.FC = () => {
       ? `Academic Year ${coursesAcademicYearId}`
       : 'Academic Year';
 
+  const activeReviewQuiz = pendingReviewQuiz ?? route.params?.reviewQuiz ?? null;
+  const resolvedCourse =
+    selectedCourse ??
+    (route.params?.courseId && courses.length > 0
+      ? courses.find((c) => Number(c.id) === Number(route.params.courseId)) ?? null
+      : null);
+
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <AppHeader title="My Courses" />
 
-      {selectedCourse ? (
+      {resolvedCourse ? (
         <CourseDetailView
-          course={selectedCourse}
-          initialQuizId={pendingQuizId}
+          course={resolvedCourse}
+          initialQuizId={pendingQuizId ?? route.params?.quizId ?? null}
+          initialQuiz={activeReviewQuiz}
+          onConsumeInitialQuiz={() => {
+            setPendingQuizId(null);
+            setPendingReviewQuiz(null);
+          }}
           onBack={() => {
             setSelectedCourse(null);
             setPendingQuizId(null);
+            setPendingReviewQuiz(null);
+            scrollRef.current?.scrollTo({ y: 0, animated: false });
+          }}
+        />
+      ) : activeReviewQuiz ? (
+        <QuizReviewView
+          quiz={activeReviewQuiz}
+          backLabel="Back to Course"
+          onBack={() => {
+            setPendingReviewQuiz(null);
+            setPendingQuizId(null);
+            navigation.setParams({
+              isDetail: undefined,
+              courseId: undefined,
+              quizId: undefined,
+              reviewQuiz: undefined,
+            });
             scrollRef.current?.scrollTo({ y: 0, animated: false });
           }}
         />

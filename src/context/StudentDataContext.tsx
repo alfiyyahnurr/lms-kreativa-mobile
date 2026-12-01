@@ -20,12 +20,8 @@ import {
 
 import {
   STUDENT_PROFILE,
-  ASSIGNMENTS_DATA,
-  QUIZZES_DATA,
   EXAMS_DATA,
   GRADES_DATA,
-  getCourseSessions,
-  getCourseSessionDetail,
   getWeeklyPlanForWeek,
 } from '../data/mockData';
 import { api } from '../services/api';
@@ -954,8 +950,8 @@ export const StudentDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         coursesAcademicYearId,
         isCoursesLoading,
         fetchCourses,
-        assignments: ASSIGNMENTS_DATA,
-        quizzes: QUIZZES_DATA,
+        assignments: [],
+        quizzes: [],
         exams: EXAMS_DATA,
         grades: GRADES_DATA,
         announcements,
@@ -967,8 +963,8 @@ export const StudentDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         loadSampleLiteracyEntry,
         loadAllMockLiteracyEntries,
         clearLiteracyEntries,
-        getSessions: getCourseSessions,
-        getSessionDetail: getCourseSessionDetail,
+        getSessions: () => [],
+        getSessionDetail: () => null,
         getWeeklyPlan: getWeeklyPlanForWeek,
         dashboardData,
         isDashboardLoading,

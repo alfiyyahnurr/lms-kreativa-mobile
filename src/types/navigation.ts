@@ -1,3 +1,5 @@
+import type { Quiz } from './index';
+
 export type RootStackParamList = {
   Login: undefined;
   MainDrawer: undefined;
@@ -10,7 +12,7 @@ export type DrawerParamList = {
 export type BottomTabParamList = {
   DashboardTab: undefined;
   WeeklyTab: undefined;
-  CoursesTab: { courseId?: number; quizId?: number; isDetail?: boolean } | undefined;
+  CoursesTab: { courseId?: number; quizId?: number; reviewQuiz?: Quiz; isDetail?: boolean } | undefined;
   HabitsTab: undefined;
   BoardTab: { initialTab?: 'house' | 'jenjang' | 'class'; resetKey?: number } | undefined;
   AssignmentsTab: { assignmentId?: number; isDetail?: boolean } | undefined;

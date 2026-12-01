@@ -11,6 +11,8 @@ import {
   KeyboardAvoidingView,
   ActivityIndicator,
   Linking,
+  RefreshControl,
+  AppState,
 } from 'react-native';
 import {
   ArrowLeft,
@@ -43,6 +45,7 @@ import {
   CourseForum,
 } from '../../types';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { api, API_BASE_URL } from '../../services/api';
 import { useStudentData } from '../../context/StudentDataContext';
 import AssignmentDetailView from '../assignments/AssignmentDetailView';
@@ -60,6 +63,8 @@ interface CourseDetailViewProps {
   course: Course;
   onBack: () => void;
   initialQuizId?: number | null;
+  initialQuiz?: Quiz | null;
+  onConsumeInitialQuiz?: () => void;
 }
 
 type TabType = 'overview' | 'sessions' | 'assignments' | 'quizzes' | 'grade' | 'forums';
@@ -104,6 +109,8 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({
   course: initialCourse,
   onBack,
   initialQuizId,
+  initialQuiz,
+  onConsumeInitialQuiz,
 }) => {
   const { studentProfile } = useStudentData();
   const [course, setCourse] = useState<Course>(initialCourse);
@@ -127,13 +134,17 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({
   }, [initialCourse]);
 
   // Navigation states
-  const [activeTab, setActiveTab] = useState<TabType>('overview');
-  const [selfPacedPane, setSelfPacedPane] = useState<SelfPacedPane>('lessons');
+  const [activeTab, setActiveTab] = useState<TabType>(() =>
+    initialQuiz && initialCourse.course_format !== 'self_paced' ? 'quizzes' : 'overview'
+  );
+  const [selfPacedPane, setSelfPacedPane] = useState<SelfPacedPane>(() =>
+    initialQuiz && initialCourse.course_format === 'self_paced' ? 'quizzes' : 'lessons'
+  );
   const [selectedAssignment, setSelectedAssignment] = useState<Assignment | null>(null);
   const [selectedSession, setSelectedSession] = useState<CourseSessionDetail | null>(null);
   const [selectedLearnItem, setSelectedLearnItem] = useState<SelfPacedItem | null>(null);
   const [selectedForum, setSelectedForum] = useState<CourseForum | null>(null);
-  const [selectedQuiz, setSelectedQuiz] = useState<Quiz | null>(null);
+  const [selectedQuiz, setSelectedQuiz] = useState<Quiz | null>(() => initialQuiz ?? null);
 
   // Self-Paced dynamic content state
   const [contentData, setContentData] = useState<CourseContentResponse | null>(null);
@@ -171,6 +182,10 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({
   const isQuizzesFetchingRef = useRef(false);
   const isForumsFetchingRef = useRef(false);
   const isScoresFetchingRef = useRef(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const isRefreshingRef = useRef(false);
+  const lastRefreshAtRef = useRef<number>(0);
+  const appStateRef = useRef(AppState.currentState);
 
   // Keyboard listeners for smooth scrolling
   useEffect(() => {
@@ -306,9 +321,23 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({
     }
   }, [course.id]);
 
-  const handledInitialQuizIdRef = useRef<number | null>(null);
+  const handledInitialQuizRef = useRef<Quiz | null>(initialQuiz ?? null);
+  const handledInitialQuizIdRef = useRef<number | null>(initialQuiz?.id ?? null);
 
   useEffect(() => {
+    if (initialQuiz) {
+      if (handledInitialQuizRef.current === initialQuiz) return;
+      handledInitialQuizRef.current = initialQuiz;
+      handledInitialQuizIdRef.current = initialQuiz.id;
+      if (isSelfPaced) {
+        setSelfPacedPane('quizzes');
+      } else {
+        setActiveTab('quizzes');
+      }
+      setSelectedQuiz(initialQuiz);
+      return;
+    }
+    handledInitialQuizRef.current = null;
     if (!initialQuizId) {
       handledInitialQuizIdRef.current = null;
       return;
@@ -325,10 +354,11 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({
       }
       setSelectedQuiz(found);
     }
-  }, [initialQuizId, liveQuizzes, isSelfPaced]);
+  }, [initialQuiz, initialQuizId, liveQuizzes, isSelfPaced]);
 
   // Trigger initial fetch based on course format
   useEffect(() => {
+    lastRefreshAtRef.current = Date.now();
     if (isSelfPaced) {
       loadSelfPacedContent();
       loadAssignments();
@@ -342,6 +372,83 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({
       loadScores();
     }
   }, [isSelfPaced, loadSelfPacedContent, loadSessions, loadAssignments, loadQuizzes, loadForums, loadScores]);
+
+  // Loop-safe pull-to-refresh & silent auto-refresh
+  const refreshCourseData = useCallback(
+    async (showSpinner = false) => {
+      if (isRefreshingRef.current) return;
+      isRefreshingRef.current = true;
+      lastRefreshAtRef.current = Date.now();
+      if (showSpinner) setIsRefreshing(true);
+      try {
+        const tasks: Promise<unknown>[] = [
+          api.courses
+            .getCourse(course.id)
+            .then((detail) => {
+              if (detail) {
+                setCourse((prev) => ({ ...prev, ...detail }));
+              }
+            })
+            .catch(() => {}),
+        ];
+        if (isSelfPaced) {
+          tasks.push(
+            loadSelfPacedContent(),
+            loadAssignments(),
+            loadQuizzes(),
+            loadScores()
+          );
+        } else {
+          tasks.push(
+            loadSessions(),
+            loadAssignments(),
+            loadQuizzes(),
+            loadForums(),
+            loadScores()
+          );
+        }
+        await Promise.allSettled(tasks);
+      } finally {
+        isRefreshingRef.current = false;
+        if (showSpinner) setIsRefreshing(false);
+      }
+    },
+    [
+      course.id,
+      isSelfPaced,
+      loadSelfPacedContent,
+      loadSessions,
+      loadAssignments,
+      loadQuizzes,
+      loadForums,
+      loadScores,
+    ]
+  );
+
+  // Auto-refresh on screen focus (with 10s cooldown to prevent double-fetch / loops)
+  useFocusEffect(
+    useCallback(() => {
+      if (Date.now() - lastRefreshAtRef.current > 10_000) {
+        void refreshCourseData(false);
+      }
+    }, [refreshCourseData])
+  );
+
+  // Auto-refresh when app returns to foreground (with 10s cooldown)
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      const prevState = appStateRef.current;
+      appStateRef.current = nextState;
+      if (
+        (prevState === 'background' || prevState === 'inactive') &&
+        nextState === 'active' &&
+        Date.now() - lastRefreshAtRef.current > 10_000
+      ) {
+        void refreshCourseData(false);
+      }
+    });
+    return () => sub.remove();
+  }, [refreshCourseData]);
 
   // ==========================================
   // Filter Handlers
@@ -549,6 +656,7 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({
           quiz={selectedQuiz}
           onBack={() => {
             setSelectedQuiz(null);
+            onConsumeInitialQuiz?.();
             loadQuizzes();
             loadScores();
             if (isSelfPaced) loadSelfPacedContent();
@@ -563,6 +671,7 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({
         backLabel="Back to Course"
         onBack={() => {
           setSelectedQuiz(null);
+          onConsumeInitialQuiz?.();
           loadQuizzes();
           loadScores();
           if (isSelfPaced) loadSelfPacedContent();
@@ -644,6 +753,16 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({
           style={styles.scroll}
           contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding }]}
           showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefreshing}
+              onRefresh={() => {
+                void refreshCourseData(true);
+              }}
+              colors={['#2563EB']}
+              tintColor="#2563EB"
+            />
+          }
         >
           {/* Back Button */}
           <TouchableOpacity
@@ -1209,6 +1328,16 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={() => {
+              void refreshCourseData(true);
+            }}
+            colors={['#2563EB']}
+            tintColor="#2563EB"
+          />
+        }
       >
         {/* Back Button */}
         <TouchableOpacity
