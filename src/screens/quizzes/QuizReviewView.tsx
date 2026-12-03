@@ -12,22 +12,13 @@ import { ArrowLeft } from 'lucide-react-native';
 import { Quiz, QuizReviewResponse } from '../../types';
 import { api } from '../../services/api';
 import { FONTS, SHADOWS } from '../../constants/theme';
+import HtmlRenderer, { stripHtmlToText } from '../../components/common/HtmlRenderer';
 
 interface QuizReviewViewProps {
   quiz: Quiz;
   onBack: () => void;
   onBackToQuiz?: () => void;
   backLabel?: string;
-}
-
-function stripHtml(raw: string | null | undefined): string {
-  if (!raw) return '';
-  return raw
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/p>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .trim();
 }
 
 function parseSelectedIds(raw: number[] | string | null | undefined): number[] {
@@ -151,9 +142,18 @@ export const QuizReviewView: React.FC<QuizReviewViewProps> = ({
                 return (
                   <View key={q.id} style={styles.questionCard}>
                     <View style={styles.questionHeaderRow}>
-                      <Text style={styles.questionText}>
-                        {idx + 1}. {stripHtml(q.question_text)}
-                      </Text>
+                      <View style={styles.questionHeaderLeft}>
+                        <Text style={styles.questionText}>{idx + 1}.</Text>
+                        <View style={{ flex: 1 }}>
+                          <HtmlRenderer
+                            content={q.question_text}
+                            fontSize={14}
+                            lineHeight={20}
+                            color="#0F172A"
+                            baseFontFamily={FONTS.medium}
+                          />
+                        </View>
+                      </View>
                       <Text style={styles.pointsText}>
                         {q.points_earned == null ? '—' : String(q.points_earned)} / {String(q.points)}
                       </Text>
@@ -195,7 +195,7 @@ export const QuizReviewView: React.FC<QuizReviewViewProps> = ({
                               ]}
                             >
                               <Text style={styles.optionText}>
-                                {opt.label}. {stripHtml(opt.text)}
+                                {opt.label}. {stripHtmlToText(opt.text)}
                                 {mine ? ' · jawaban Anda' : ''}
                                 {correct ? ' · benar' : ''}
                               </Text>
@@ -207,7 +207,7 @@ export const QuizReviewView: React.FC<QuizReviewViewProps> = ({
 
                     {Boolean(review.reveal_key && q.explanation) && (
                       <Text style={styles.explanationText}>
-                        Penjelasan: {stripHtml(q.explanation)}
+                        Penjelasan: {stripHtmlToText(q.explanation)}
                       </Text>
                     )}
                   </View>
@@ -264,8 +264,13 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 12,
   },
-  questionText: {
+  questionHeaderLeft: {
     flex: 1,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 4,
+  },
+  questionText: {
     fontFamily: FONTS.medium,
     fontSize: 14,
     fontWeight: '500',

@@ -15,6 +15,7 @@ import { ArrowLeft } from 'lucide-react-native';
 import { FONTS, SHADOWS } from '../../constants/theme';
 import { Quiz, QuizQuestion } from '../../types';
 import { api } from '../../services/api';
+import HtmlRenderer, { stripHtmlToText } from '../../components/common/HtmlRenderer';
 
 interface QuizTakingScreenProps {
   quiz: Quiz;
@@ -33,16 +34,6 @@ const TYPE_HINT: Record<string, string> = {
   numeric: 'Jawaban angka',
   fill_blank: 'Isian',
 };
-
-function stripHtml(raw: string | null | undefined): string {
-  if (!raw) return '';
-  return raw
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/p>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .trim();
-}
 
 export const QuizTakingScreen: React.FC<QuizTakingScreenProps> = ({
   quiz,
@@ -104,7 +95,7 @@ export const QuizTakingScreen: React.FC<QuizTakingScreenProps> = ({
                 ? q.options.map((o: any) => ({
                   id: Number(o.id),
                   optionLabel: String(o.optionLabel || o.label || o.option_label || ''),
-                  optionText: stripHtml(o.optionText || o.text || o.option_text || ''),
+                  optionText: stripHtmlToText(o.optionText || o.text || o.option_text || ''),
                   isCorrect: Boolean(o.is_correct ?? o.isCorrect),
                 }))
                 : [],
@@ -274,7 +265,13 @@ export const QuizTakingScreen: React.FC<QuizTakingScreenProps> = ({
             ) : (
               <>
                 {instructions?.trim() ? (
-                  <Text style={styles.introBody}>{stripHtml(instructions)}</Text>
+                  <HtmlRenderer
+                    content={instructions}
+                    fontSize={14}
+                    lineHeight={20}
+                    color="#475569"
+                    style={{ marginTop: 14 }}
+                  />
                 ) : (
                   <Text style={styles.introBody}>
                     Baca soal dengan saksama. Setelah mulai, waktu berjalan.
@@ -410,9 +407,13 @@ export const QuizTakingScreen: React.FC<QuizTakingScreenProps> = ({
             <Text style={styles.pointsText}>{Number(q.points || 0).toFixed(2)} pts</Text>
           </View>
 
-          <Text style={styles.questionPrompt}>
-            {stripHtml(q.question_text)}
-          </Text>
+          <HtmlRenderer
+            content={q.question_text}
+            fontSize={15.5}
+            lineHeight={24}
+            color="#0F172A"
+            style={styles.questionPromptWrap}
+          />
 
           {showOptions ? (
             <View style={styles.optionsList}>
@@ -575,11 +576,7 @@ const styles = StyleSheet.create({
   },
   typeHintText: { fontFamily: FONTS.medium, fontSize: 12, color: '#1F2937' },
   pointsText: { fontFamily: FONTS.regular, fontSize: 12, color: '#475569' },
-  questionPrompt: {
-    fontFamily: FONTS.medium,
-    fontSize: 15,
-    color: '#0F172A',
-    lineHeight: 22,
+  questionPromptWrap: {
     marginBottom: 18,
   },
   optionsList: { gap: 10 },
