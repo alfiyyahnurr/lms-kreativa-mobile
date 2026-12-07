@@ -15,7 +15,7 @@ import { ArrowLeft } from 'lucide-react-native';
 import { FONTS, SHADOWS } from '../../constants/theme';
 import { Quiz, QuizQuestion } from '../../types';
 import { api } from '../../services/api';
-import HtmlRenderer, { stripHtmlToText } from '../../components/common/HtmlRenderer';
+import HtmlRenderer, { HtmlImage, stripHtmlToText } from '../../components/common/HtmlRenderer';
 
 interface QuizTakingScreenProps {
   quiz: Quiz;
@@ -90,6 +90,8 @@ export const QuizTakingScreen: React.FC<QuizTakingScreenProps> = ({
               id: Number(q.id),
               question_type: String(q.question_type || 'multiple_choice_single'),
               question_text: String(q.question_text || q.questionText || ''),
+              question_media_path: q.question_media_path ?? q.questionMediaPath ?? null,
+              question_media_type: q.question_media_type ?? q.questionMediaType ?? null,
               points: Number(q.points) || 1,
               options: Array.isArray(q.options)
                 ? q.options.map((o: any) => ({
@@ -414,6 +416,14 @@ export const QuizTakingScreen: React.FC<QuizTakingScreenProps> = ({
             color="#0F172A"
             style={styles.questionPromptWrap}
           />
+
+          {Boolean(q.question_media_path) &&
+            !q.question_text.includes(String(q.question_media_path)) && (
+              <HtmlImage
+                src={String(q.question_media_path)}
+                style={{ marginBottom: 18 }}
+              />
+            )}
 
           {showOptions ? (
             <View style={styles.optionsList}>

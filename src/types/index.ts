@@ -186,6 +186,8 @@ export interface QuizQuestion {
   id: number;
   question_type: string;
   question_text: string;
+  question_media_path?: string | null;
+  question_media_type?: string | null;
   points: number;
   options: QuizOption[];
   explanation?: string | null;
