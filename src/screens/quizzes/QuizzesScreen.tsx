@@ -68,8 +68,8 @@ export const QuizzesScreen: React.FC = () => {
     let mounted = true;
     async function hydrateCache() {
       try {
-        const session = await storage.getStudentSession();
-        const studentId = session?.studentId ?? session?.userId ?? 'default';
+        const studentId = await storage.getCacheOwnerKey();
+        if (!studentId) return;
         const cached = await storage.getCache<Quiz[]>(`kreativa_cache_quizzes_${studentId}`);
         if (cached && Array.isArray(cached) && mounted) {
           setQuizzes(cached);
@@ -100,9 +100,10 @@ export const QuizzesScreen: React.FC = () => {
       setQuizzes(data);
       void (async () => {
         try {
-          const session = await storage.getStudentSession();
-          const studentId = session?.studentId ?? session?.userId ?? 'default';
-          await storage.setCache(`kreativa_cache_quizzes_${studentId}`, data);
+          const studentId = await storage.getCacheOwnerKey();
+          if (studentId) {
+            await storage.setCache(`kreativa_cache_quizzes_${studentId}`, data);
+          }
         } catch {
           // ignore cache write error
         }

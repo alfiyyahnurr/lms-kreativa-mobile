@@ -59,8 +59,8 @@ export const ReportCardScreen: React.FC = () => {
     let isMounted = true;
     async function hydrateCache() {
       try {
-        const session = await storage.getStudentSession();
-        const studentId = session?.studentId ?? session?.userId ?? 'default';
+        const studentId = await storage.getCacheOwnerKey();
+        if (!studentId) return;
         const cached = await storage.getCache<any>(`kreativa_cache_reportcards_${studentId}`);
         if (cached && isMounted) {
           if (Array.isArray(cached.cards) && cached.cards.length > 0) {
@@ -101,8 +101,8 @@ export const ReportCardScreen: React.FC = () => {
           // Persist snapshot to local cache
           void (async () => {
             try {
-              const session = await storage.getStudentSession();
-              const studentId = session?.studentId ?? session?.userId ?? 'default';
+              const studentId = await storage.getCacheOwnerKey();
+              if (!studentId) return;
               await storage.setCache(`kreativa_cache_reportcards_${studentId}`, {
                 cards: fetchedCards,
                 selectedId: firstId,
@@ -130,9 +130,10 @@ export const ReportCardScreen: React.FC = () => {
 
     // Try instant detail from cache if available
     try {
-      const session = await storage.getStudentSession();
-      const studentId = session?.studentId ?? session?.userId ?? 'default';
-      const cachedDetail = await storage.getCache<PublishedCard>(`kreativa_cache_reportcard_detail_${studentId}_${id}`);
+      const studentId = await storage.getCacheOwnerKey();
+      const cachedDetail = studentId
+        ? await storage.getCache<PublishedCard>(`kreativa_cache_reportcard_detail_${studentId}_${id}`)
+        : null;
       if (cachedDetail) {
         setCard(cachedDetail);
       } else {
@@ -150,8 +151,8 @@ export const ReportCardScreen: React.FC = () => {
       // Persist detail to cache
       void (async () => {
         try {
-          const session = await storage.getStudentSession();
-          const studentId = session?.studentId ?? session?.userId ?? 'default';
+          const studentId = await storage.getCacheOwnerKey();
+          if (!studentId) return;
           await storage.setCache(`kreativa_cache_reportcard_detail_${studentId}_${id}`, detail);
         } catch {
           // ignore

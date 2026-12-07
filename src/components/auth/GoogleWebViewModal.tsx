@@ -233,20 +233,20 @@ export const GoogleWebViewModal: React.FC<GoogleWebViewModalProps> = ({
     const userObj = payload?.user || payload?.profile || payload || {};
     const detailedProfile = payload?.profile || {};
     const rawEmail = (userObj.email || detailedProfile.email || '').toLowerCase().trim();
-    const matched = rawEmail && REGISTERED_STUDENTS_DB[rawEmail] ? REGISTERED_STUDENTS_DB[rawEmail] : REGISTERED_STUDENTS_DB['alfiyyah@cnt.id'] || {};
+    const matched = rawEmail && REGISTERED_STUDENTS_DB[rawEmail] ? REGISTERED_STUDENTS_DB[rawEmail] : {};
 
     const resolvedUser = {
-      userId: userObj.userId || userObj.id || matched.userId || 5243234,
-      studentId: userObj.studentId || detailedProfile.studentId || matched.studentId || 5243234,
-      schoolId: userObj.schoolId || matched.schoolId || 6,
-      fullName: userObj.fullName || userObj.name || detailedProfile.fullName || matched.fullName || 'Fatih',
-      email: rawEmail || matched.email || 'alfiyyah@cnt.id',
+      userId: Number(userObj.userId || userObj.id || matched.userId || 0),
+      studentId: Number(userObj.studentId || detailedProfile.studentId || matched.studentId || 0),
+      schoolId: Number(userObj.schoolId || matched.schoolId || 0),
+      fullName: userObj.fullName || userObj.name || detailedProfile.fullName || matched.fullName || '',
+      email: rawEmail || matched.email || '',
       role: (userObj.role || 'student') as 'student',
       token: payload?.accessToken || payload?.token || undefined,
-      schoolName: detailedProfile.schoolName || userObj.schoolName || matched.schoolName || 'Kreativa Global High School',
-      className: detailedProfile.className || userObj.className || matched.className || 'S4 Oxford',
+      schoolName: detailedProfile.schoolName || userObj.schoolName || matched.schoolName || '',
+      className: detailedProfile.className || userObj.className || matched.className || null,
       house: detailedProfile.houseName || userObj.house || matched.house || null,
-      academicYearName: detailedProfile.academicYear || userObj.academicYearName || '2026/2027',
+      academicYearName: detailedProfile.academicYear || userObj.academicYearName || null,
     };
 
     console.log('[Auth Source] LOCAL FALLBACK');

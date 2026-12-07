@@ -120,8 +120,8 @@ export const WeeklyPlanScreen: React.FC = () => {
     let isMounted = true;
     async function hydrateCache() {
       try {
-        const session = await storage.getStudentSession();
-        const studentId = session?.studentId ?? session?.userId ?? 'default';
+        const studentId = await storage.getCacheOwnerKey();
+        if (!studentId) return;
         const cacheKey = `kreativa_cache_weekly_plan_${studentId}_${weekStart}`;
         const cached = await storage.getCache<WeeklyPlanSession[]>(cacheKey);
         if (cached && Array.isArray(cached) && isMounted) {
@@ -151,10 +151,11 @@ export const WeeklyPlanScreen: React.FC = () => {
       const data = await api.weeklyPlan.getWeek(weekStart);
       setSessions(data);
 
-      const session = await storage.getStudentSession();
-      const studentId = session?.studentId ?? session?.userId ?? 'default';
-      const cacheKey = `kreativa_cache_weekly_plan_${studentId}_${weekStart}`;
-      await storage.setCache(cacheKey, data);
+      const studentId = await storage.getCacheOwnerKey();
+      if (studentId) {
+        const cacheKey = `kreativa_cache_weekly_plan_${studentId}_${weekStart}`;
+        await storage.setCache(cacheKey, data);
+      }
     } catch (err) {
       console.warn('[WeeklyPlan] Failed to fetch weekly sessions:', err);
     } finally {

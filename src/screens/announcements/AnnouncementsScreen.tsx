@@ -83,8 +83,8 @@ export const AnnouncementsScreen: React.FC = () => {
     let isMounted = true;
     async function hydrateCache() {
       try {
-        const session = await storage.getStudentSession();
-        const studentId = session?.studentId ?? session?.userId ?? 'default';
+        const studentId = await storage.getCacheOwnerKey();
+        if (!studentId) return;
         const cached = await storage.getCache<Announcement[]>(`kreativa_cache_announcements_${studentId}`);
         if (cached && Array.isArray(cached) && cached.length > 0 && isMounted) {
           setItems(cached);
@@ -112,9 +112,10 @@ export const AnnouncementsScreen: React.FC = () => {
         // Persist latest data snapshot to local cache in background
         void (async () => {
           try {
-            const session = await storage.getStudentSession();
-            const studentId = session?.studentId ?? session?.userId ?? 'default';
-            await storage.setCache(`kreativa_cache_announcements_${studentId}`, data);
+            const studentId = await storage.getCacheOwnerKey();
+            if (studentId) {
+              await storage.setCache(`kreativa_cache_announcements_${studentId}`, data);
+            }
           } catch {
             // ignore cache write error
           }

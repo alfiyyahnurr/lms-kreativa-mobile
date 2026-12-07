@@ -107,8 +107,8 @@ export const LeaderboardScreen: React.FC = () => {
     let isMounted = true;
     async function hydrateFromCache() {
       try {
-        const session = await storage.getStudentSession();
-        const studentId = session?.studentId ?? session?.userId ?? 'default';
+        const studentId = await storage.getCacheOwnerKey();
+        if (!studentId) return;
         const cached = await storage.getCache<any>(`kreativa_cache_leaderboard_${studentId}`);
         if (cached && isMounted) {
           if (cached.summary) setSummary(cached.summary);
@@ -276,8 +276,8 @@ export const LeaderboardScreen: React.FC = () => {
       // Persist latest data snapshot to local cache in background
       void (async () => {
         try {
-          const session = await storage.getStudentSession();
-          const studentId = session?.studentId ?? session?.userId ?? 'default';
+          const studentId = await storage.getCacheOwnerKey();
+          if (!studentId) return;
           await storage.setCache(`kreativa_cache_leaderboard_${studentId}`, {
             summary: sumRes || null,
             houses: housesRes?.rows || [],

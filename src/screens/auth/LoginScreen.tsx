@@ -14,7 +14,6 @@ import KreativaLogo from '../../components/common/KreativaLogo';
 import GoogleIcon from '../../components/common/GoogleIcon';
 import GoogleWebViewModal from '../../components/auth/GoogleWebViewModal';
 import { FONTS } from '../../constants/theme';
-import { useStudentData } from '../../context/StudentDataContext';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../services/api';
 
@@ -27,7 +26,6 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showWebView, setShowWebView] = useState(false);
 
-  const { setStudentProfile } = useStudentData();
   const { saveSession, loginWithGoogle, hasLoggedOut, setHasLoggedOut } = useAuth();
 
   // Handles successful authentication from the In-App WebView Bridge
@@ -40,28 +38,22 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
       const token =
         userData?.token ||
         userData?.accessToken ||
-        `jwt_${userData?.userId || 2602}_${Date.now()}`;
+        `jwt_${userData?.userId || userData?.email || 'session'}_${Date.now()}`;
 
       const profileData: any = {
-        userId: userData?.userId || 5243234,
-        studentId: userData?.studentId || 5243234,
-        schoolId: userData?.schoolId || 6,
-        fullName: userData?.fullName || 'Fatih',
-        email: userData?.email || 'alfiyyah@cnt.id',
+        userId: Number(userData?.userId) || 0,
+        studentId: Number(userData?.studentId) || 0,
+        schoolId: Number(userData?.schoolId) || 0,
+        fullName: userData?.fullName || '',
+        email: userData?.email || '',
         role: userData?.role || 'student',
-        schoolName: userData?.schoolName || 'Kreativa Global High School',
-        className: userData?.className || 'S4 Oxford',
+        schoolName: userData?.schoolName || '',
+        className: userData?.className ?? null,
         house: userData?.house ?? null,
-        academicYearName: userData?.academicYearName || '2026/2027',
+        academicYearName: userData?.academicYearName ?? null,
       };
 
-      // 1. Update student data context
-      setStudentProfile((prev) => ({
-        ...prev,
-        ...profileData,
-      }));
-
-      // 2. Persist session token and student profile permanently to native device storage
+      // Persist session token & profile (clears previous account caches and remounts data providers cleanly)
       await saveSession(token, profileData);
       setHasLoggedOut(false);
     } catch (err: any) {

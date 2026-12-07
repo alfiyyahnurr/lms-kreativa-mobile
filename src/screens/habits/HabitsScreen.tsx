@@ -186,9 +186,8 @@ export const HabitsScreen: React.FC = () => {
 
       // Check cache first for instant response when switching months
       try {
-        const session = await storage.getStudentSession();
-        const studentId = session?.studentId ?? session?.userId ?? 'default';
-        const cached = await storage.getCache<any>(`kreativa_cache_habits_${studentId}_${ym}`);
+        const studentId = await storage.getCacheOwnerKey();
+        const cached = studentId ? await storage.getCache<any>(`kreativa_cache_habits_${studentId}_${ym}`) : null;
         if (cached) {
           setYearMonth(cached.yearMonth || ym);
           if (cached.today) setToday(cached.today);
@@ -242,8 +241,8 @@ export const HabitsScreen: React.FC = () => {
           // Persist snapshot to local cache in background
           void (async () => {
             try {
-              const session = await storage.getStudentSession();
-              const studentId = session?.studentId ?? session?.userId ?? 'default';
+              const studentId = await storage.getCacheOwnerKey();
+              if (!studentId) return;
               await storage.setCache(`kreativa_cache_habits_${studentId}_${data.yearMonth || ym}`, {
                 yearMonth: data.yearMonth || ym,
                 today: data.today,
@@ -354,8 +353,8 @@ export const HabitsScreen: React.FC = () => {
     let isMounted = true;
     async function hydrateCache() {
       try {
-        const session = await storage.getStudentSession();
-        const studentId = session?.studentId ?? session?.userId ?? 'default';
+        const studentId = await storage.getCacheOwnerKey();
+        if (!studentId) return;
         const cached = await storage.getCache<any>(`kreativa_cache_habits_${studentId}_${yearMonth}`);
         if (cached && isMounted) {
           if (cached.yearMonth) setYearMonth(cached.yearMonth);
@@ -407,8 +406,8 @@ export const HabitsScreen: React.FC = () => {
         // Persist to local cache in background
         void (async () => {
           try {
-            const session = await storage.getStudentSession();
-            const studentId = session?.studentId ?? session?.userId ?? 'default';
+            const studentId = await storage.getCacheOwnerKey();
+            if (!studentId) return;
             await storage.setCache(`kreativa_cache_habits_lb_${studentId}`, {
               rows: data.rows,
               myId: Number(data.myStudentId) || null,
@@ -609,8 +608,8 @@ export const HabitsScreen: React.FC = () => {
       setDays((currentDays) => {
         void (async () => {
           try {
-            const session = await storage.getStudentSession();
-            const studentId = session?.studentId ?? session?.userId ?? 'default';
+            const studentId = await storage.getCacheOwnerKey();
+            if (!studentId) return;
             await storage.setCache(`kreativa_cache_habits_${studentId}_${yearMonth}`, {
               yearMonth,
               today,

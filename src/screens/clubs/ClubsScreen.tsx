@@ -112,8 +112,8 @@ export const ClubsScreen: React.FC = () => {
     let isMounted = true;
     async function hydrateCache() {
       try {
-        const session = await storage.getStudentSession();
-        const studentId = session?.studentId ?? session?.userId ?? 'default';
+        const studentId = await storage.getCacheOwnerKey();
+        if (!studentId) return;
         const cached = await storage.getCache<{ clubs: ClubItem[]; recentReports: ClubReportItem[] }>(
           `kreativa_cache_clubs_${studentId}`
         );
@@ -145,9 +145,10 @@ export const ClubsScreen: React.FC = () => {
       setClubs(data.clubs || []);
       setRecentReports(data.recentReports || []);
 
-      const session = await storage.getStudentSession();
-      const studentId = session?.studentId ?? session?.userId ?? 'default';
-      await storage.setCache(`kreativa_cache_clubs_${studentId}`, data);
+      const studentId = await storage.getCacheOwnerKey();
+      if (studentId) {
+        await storage.setCache(`kreativa_cache_clubs_${studentId}`, data);
+      }
     } catch (err) {
       console.warn('[Clubs] Failed to load clubs:', err);
     } finally {

@@ -102,8 +102,8 @@ export const ClubDetailView: React.FC<ClubDetailViewProps> = ({
     let isMounted = true;
     async function hydrateCache() {
       try {
-        const session = await storage.getStudentSession();
-        const studentId = session?.studentId ?? session?.userId ?? 'default';
+        const studentId = await storage.getCacheOwnerKey();
+        if (!studentId) return;
         const cached = await storage.getCache<ClubDetailData>(`kreativa_cache_club_detail_${studentId}_${clubId}`);
         if (cached && cached.club && isMounted) {
           setDetail(cached);
@@ -131,9 +131,10 @@ export const ClubDetailView: React.FC<ClubDetailViewProps> = ({
       const data = await api.clubs.getDetail(clubId);
       setDetail(data);
 
-      const session = await storage.getStudentSession();
-      const studentId = session?.studentId ?? session?.userId ?? 'default';
-      await storage.setCache(`kreativa_cache_club_detail_${studentId}_${clubId}`, data);
+      const studentId = await storage.getCacheOwnerKey();
+      if (studentId) {
+        await storage.setCache(`kreativa_cache_club_detail_${studentId}_${clubId}`, data);
+      }
     } catch (err) {
       console.warn('[ClubDetail] Failed to load club detail:', err);
     } finally {

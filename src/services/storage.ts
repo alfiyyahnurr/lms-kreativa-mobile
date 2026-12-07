@@ -5,7 +5,10 @@ const STORAGE_KEYS = {
   AUTH_TOKEN: 'kreativa_lms_auth_token',
   STUDENT_PROFILE: 'kreativa_lms_student_profile',
   SESSION_TIMESTAMP: 'kreativa_lms_session_timestamp',
+  CACHE_KEYS_INDEX: 'kreativa_cache_keys_index',
 };
+
+const CACHE_PREFIX = 'kreativa_cache_';
 
 // Direct native bridge in Expo Go (Android/iOS)
 const RNC =
@@ -55,8 +58,36 @@ const nativeMultiRemove = (key: string): Promise<void> => {
   });
 };
 
-// In-memory fallback cache
+const nativeMultiRemoveMany = (keys: string[]): Promise<void> => {
+  if (!keys.length) return Promise.resolve();
+  return new Promise((resolve) => {
+    if (RNC?.multiRemove) {
+      RNC.multiRemove(keys, () => resolve());
+    } else {
+      resolve();
+    }
+  });
+};
+
+const nativeGetAllKeys = (): Promise<string[]> => {
+  return new Promise((resolve) => {
+    if (RNC?.getAllKeys) {
+      RNC.getAllKeys((errors: any, keys: any) => {
+        if (!errors && Array.isArray(keys)) {
+          resolve(keys.filter((k): k is string => typeof k === 'string'));
+        } else {
+          resolve([]);
+        }
+      });
+    } else {
+      resolve([]);
+    }
+  });
+};
+
+// In-memory fallback cache & tracked cache-key registry
 const memoryStorage: Record<string, string> = {};
+const trackedCacheKeys = new Set<string>();
 
 export const storage = {
   async getItem(key: string): Promise<string | null> {
@@ -135,16 +166,23 @@ export const storage = {
 
   async clear(): Promise<void> {
     try {
+      await this.clearAllCache();
       Object.keys(memoryStorage).forEach((k) => delete memoryStorage[k]);
+      const sessionKeys = [
+        STORAGE_KEYS.AUTH_TOKEN,
+        STORAGE_KEYS.STUDENT_PROFILE,
+        STORAGE_KEYS.SESSION_TIMESTAMP,
+      ];
       if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
-        window.localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
-        window.localStorage.removeItem(STORAGE_KEYS.STUDENT_PROFILE);
-        window.localStorage.removeItem(STORAGE_KEYS.SESSION_TIMESTAMP);
+        sessionKeys.forEach((k) => window.localStorage.removeItem(k));
         return;
       }
-      await AsyncStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
-      await AsyncStorage.removeItem(STORAGE_KEYS.STUDENT_PROFILE);
-      await AsyncStorage.removeItem(STORAGE_KEYS.SESSION_TIMESTAMP);
+      await Promise.all(
+        sessionKeys.map((k) => AsyncStorage.removeItem(k).catch(() => {}))
+      );
+      if (RNC?.multiRemove) {
+        await nativeMultiRemoveMany(sessionKeys);
+      }
     } catch {
       // Ignore clear errors
     }
@@ -192,18 +230,113 @@ export const storage = {
     await this.setItem(STORAGE_KEYS.SESSION_TIMESTAMP, String(Date.now()));
   },
 
-  async clearAllSession(): Promise<void> {
-    // 1. Wipe in-memory storage immediately
-    delete memoryStorage[STORAGE_KEYS.AUTH_TOKEN];
-    delete memoryStorage[STORAGE_KEYS.STUDENT_PROFILE];
-    delete memoryStorage[STORAGE_KEYS.SESSION_TIMESTAMP];
+  async clearAllCache(): Promise<void> {
+    const keysToRemove = new Set<string>();
+
+    // 1. Collect from in-memory registry & memoryStorage
+    trackedCacheKeys.forEach((k) => keysToRemove.add(k));
     Object.keys(memoryStorage).forEach((k) => {
-      if (k.startsWith('kreativa_cache_')) {
+      if (k.startsWith(CACHE_PREFIX)) {
+        keysToRemove.add(k);
         delete memoryStorage[k];
       }
     });
+    trackedCacheKeys.clear();
 
-    // 2. Overwrite with empty string in native SQLite so no stale value lingers
+    // 2. Collect from persisted key index (belt-and-suspenders fallback)
+    try {
+      const rawIndex = await this.getItem(STORAGE_KEYS.CACHE_KEYS_INDEX);
+      if (rawIndex) {
+        const parsed = JSON.parse(rawIndex);
+        if (Array.isArray(parsed)) {
+          parsed.forEach((k) => {
+            if (typeof k === 'string' && k.startsWith(CACHE_PREFIX)) {
+              keysToRemove.add(k);
+            }
+          });
+        }
+      }
+    } catch {
+      // ignore index parse errors
+    }
+
+    keysToRemove.add(STORAGE_KEYS.CACHE_KEYS_INDEX);
+    delete memoryStorage[STORAGE_KEYS.CACHE_KEYS_INDEX];
+
+    // 3. Collect & remove from Web localStorage
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
+      try {
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const k = window.localStorage.key(i);
+          if (k && k.startsWith(CACHE_PREFIX)) {
+            keysToRemove.add(k);
+          }
+        }
+        keysToRemove.forEach((k) => {
+          try {
+            window.localStorage.removeItem(k);
+          } catch {
+            // ignore
+          }
+        });
+      } catch {
+        // ignore
+      }
+      return;
+    }
+
+    // 4. Collect from AsyncStorage & Expo Go native SQLite bridge
+    try {
+      const asyncKeys = await AsyncStorage.getAllKeys();
+      if (Array.isArray(asyncKeys)) {
+        asyncKeys.forEach((k) => {
+          if (typeof k === 'string' && k.startsWith(CACHE_PREFIX)) {
+            keysToRemove.add(k);
+          }
+        });
+      }
+    } catch {
+      // ignore
+    }
+
+    try {
+      const nativeKeys = await nativeGetAllKeys();
+      nativeKeys.forEach((k) => {
+        if (k.startsWith(CACHE_PREFIX)) {
+          keysToRemove.add(k);
+        }
+      });
+    } catch {
+      // ignore
+    }
+
+    const removalList = Array.from(keysToRemove);
+    if (removalList.length === 0) return;
+
+    // 5. Remove from both AsyncStorage and native SQLite bridge
+    await Promise.all(
+      removalList.map((k) => AsyncStorage.removeItem(k).catch(() => {}))
+    );
+
+    try {
+      if (RNC?.multiRemove) {
+        await nativeMultiRemoveMany(removalList);
+      }
+    } catch {
+      // ignore
+    }
+  },
+
+  async clearAllSession(): Promise<void> {
+    // 1. Wipe all persistent & in-memory kreativa_cache_* entries first
+    await this.clearAllCache();
+
+    // 2. Wipe in-memory session storage immediately
+    delete memoryStorage[STORAGE_KEYS.AUTH_TOKEN];
+    delete memoryStorage[STORAGE_KEYS.STUDENT_PROFILE];
+    delete memoryStorage[STORAGE_KEYS.SESSION_TIMESTAMP];
+
+    // 3. Overwrite with empty string in native SQLite so no stale value lingers
     try {
       if (RNC?.multiSet) {
         await nativeMultiSet(STORAGE_KEYS.AUTH_TOKEN, '');
@@ -214,10 +347,42 @@ export const storage = {
       // ignore
     }
 
-    // 3. Remove keys from native storage and AsyncStorage
+    // 4. Remove keys from native storage and AsyncStorage
     await this.removeItem(STORAGE_KEYS.AUTH_TOKEN);
     await this.removeItem(STORAGE_KEYS.STUDENT_PROFILE);
     await this.removeItem(STORAGE_KEYS.SESSION_TIMESTAMP);
+  },
+
+  async getCacheOwnerKey(sessionOverride?: any): Promise<string | null> {
+    try {
+      const session = sessionOverride ?? (await this.getStudentSession());
+      if (!session || typeof session !== 'object') return null;
+
+      const rawStudentId = session.studentId;
+      if (rawStudentId != null) {
+        const sid = String(rawStudentId).trim();
+        if (sid && sid !== '0' && sid !== 'default' && sid !== 'null' && sid !== 'undefined') {
+          return sid;
+        }
+      }
+
+      const rawUserId = session.userId;
+      if (rawUserId != null) {
+        const uid = String(rawUserId).trim();
+        if (uid && uid !== '0' && uid !== 'default' && uid !== 'null' && uid !== 'undefined') {
+          return uid;
+        }
+      }
+
+      const rawEmail = typeof session.email === 'string' ? session.email.trim().toLowerCase() : '';
+      if (rawEmail) {
+        return rawEmail;
+      }
+
+      return null;
+    } catch {
+      return null;
+    }
   },
 
   // --- Stale-While-Revalidate Caching Helpers ---
@@ -236,10 +401,24 @@ export const storage = {
   async setCache<T>(key: string, data: T): Promise<void> {
     try {
       if (data === null || data === undefined) {
+        trackedCacheKeys.delete(key);
         await this.removeItem(key);
         return;
       }
       await this.setItem(key, JSON.stringify(data));
+      if (key.startsWith(CACHE_PREFIX) && key !== STORAGE_KEYS.CACHE_KEYS_INDEX) {
+        if (!trackedCacheKeys.has(key)) {
+          trackedCacheKeys.add(key);
+          try {
+            await this.setItem(
+              STORAGE_KEYS.CACHE_KEYS_INDEX,
+              JSON.stringify(Array.from(trackedCacheKeys))
+            );
+          } catch {
+            // ignore index write failure
+          }
+        }
+      }
     } catch (err) {
       console.warn('[Storage setCache Error]', err);
     }

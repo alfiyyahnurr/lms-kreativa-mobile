@@ -38,8 +38,8 @@ export const ProfileScreen: React.FC = () => {
     let isMounted = true;
     async function hydrateCache() {
       try {
-        const session = await storage.getStudentSession();
-        const studentId = session?.studentId ?? session?.userId ?? 'default';
+        const studentId = await storage.getCacheOwnerKey();
+        if (!studentId) return;
         const cached = await storage.getCache<Partial<StudentProfile>>(
           `kreativa_cache_profile_${studentId}`
         );

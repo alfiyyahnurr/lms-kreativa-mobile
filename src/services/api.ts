@@ -63,14 +63,17 @@ import {
 
 export const API_BASE_URL = 'https://learn.kreativaglobal.sch.id';
 
-// Persistent in-memory auth token
+// Persistent in-memory auth token & session epoch guard
 let activeAuthToken: string | null = null;
+let authEpoch = 0;
 
 export const setAuthToken = (token: string | null) => {
   activeAuthToken = token;
 };
 
 export const getAuthToken = () => activeAuthToken;
+
+export const getAuthEpoch = () => authEpoch;
 
 export class ApiError extends Error {
   status: number;
@@ -152,6 +155,16 @@ export async function requestApi<T>(
 
 // In-memory dynamic store for Literacy entries
 let inMemoryLiteracyEntries: LiteracyEntry[] = [];
+
+/**
+ * Reset all module-level API state when logging out or switching accounts.
+ * Increments authEpoch so any in-flight responses from a previous account are ignored.
+ */
+export const resetApiClientState = () => {
+  activeAuthToken = null;
+  inMemoryLiteracyEntries = [];
+  authEpoch += 1;
+};
 
 // Helpers for literacy data mapping
 function mapLogToEntry(log: any): LiteracyEntry {

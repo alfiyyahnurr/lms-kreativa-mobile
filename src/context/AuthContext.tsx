@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import storage from '../services/storage';
-import { api, setAuthToken } from '../services/api';
+import { api, setAuthToken, resetApiClientState } from '../services/api';
 import { StudentProfile } from '../types';
 
 export interface AuthContextType {
@@ -9,6 +9,7 @@ export interface AuthContextType {
   userToken: string | null;
   studentUser: Partial<StudentProfile> | null;
   hasLoggedOut: boolean;
+  sessionVersion: number;
   setHasLoggedOut: (val: boolean) => void;
   loginWithGoogle: (tokenOrPayload?: any) => Promise<any>;
   saveSession: (token: string, profile: Partial<StudentProfile>) => Promise<void>;
@@ -22,6 +23,7 @@ const AuthContext = createContext<AuthContextType>({
   userToken: null,
   studentUser: null,
   hasLoggedOut: false,
+  sessionVersion: 0,
   setHasLoggedOut: () => {},
   loginWithGoogle: async () => {},
   saveSession: async () => {},
@@ -35,6 +37,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [userToken, setUserToken] = useState<string | null>(null);
   const [studentUser, setStudentUser] = useState<Partial<StudentProfile> | null>(null);
   const [hasLoggedOut, setHasLoggedOut] = useState<boolean>(false);
+  const [sessionVersion, setSessionVersion] = useState<number>(0);
 
   const restoreSession = async (): Promise<boolean> => {
     try {
@@ -75,12 +78,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       console.log(`[Auth] Persisting session to storage for: ${profile?.fullName || profile?.email || 'Student'}`);
       console.log('[Auth Session Data]', JSON.stringify(profile, null, 2));
+
+      // Always purge any leftover API in-memory state & disk cache from previous account
+      resetApiClientState();
+      await storage.clearAllCache();
+
       await storage.setAuthToken(token);
       await storage.setStudentSession(profile);
       setAuthToken(token);
       setUserToken(token);
       setStudentUser(profile);
       setHasLoggedOut(false);
+      setSessionVersion((v) => v + 1);
       setIsAuthenticated(true);
       console.log(`[Auth] Session successfully persisted for: ${profile?.fullName || profile?.email || 'Student'}`);
     } catch (err: any) {
@@ -112,17 +121,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       await fetch('https://learn.kreativaglobal.sch.id/api/auth/logout', {
         method: 'POST',
+        credentials: 'include',
       });
     } catch {
       // Ignore background logout network errors
     }
+    resetApiClientState();
     await storage.clearAllSession();
-    setAuthToken(null);
     setUserToken(null);
     setStudentUser(null);
     setHasLoggedOut(true);
+    setSessionVersion((v) => v + 1);
     setIsAuthenticated(false);
-    console.log('[Auth] User logged out successfully. Session cleared.');
+    console.log('[Auth] User logged out successfully. Session and all caches cleared.');
   };
 
   return (
@@ -133,6 +144,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         userToken,
         studentUser,
         hasLoggedOut,
+        sessionVersion,
         setHasLoggedOut,
         loginWithGoogle,
         saveSession,

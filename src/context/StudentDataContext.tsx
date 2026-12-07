@@ -19,12 +19,31 @@ import {
 } from '../types';
 
 import {
-  STUDENT_PROFILE,
   EXAMS_DATA,
   GRADES_DATA,
 } from '../data/mockData';
-import { api } from '../services/api';
+import { api, getAuthEpoch } from '../services/api';
 import storage from '../services/storage';
+
+const EMPTY_STUDENT_PROFILE: StudentProfile = {
+  userId: 0,
+  studentId: 0,
+  studentCode: null,
+  schoolId: 0,
+  fullName: '',
+  email: '',
+  role: 'student',
+  schoolName: '',
+  schoolLevel: '',
+  classId: 0,
+  className: null,
+  academicYearName: null,
+  house: null,
+  points: 0,
+  disciplinePts: 0,
+  literacyPts: 0,
+  habitsPts: 0,
+};
 
 // Helper to format consistent date key: YYYY-MM-DD
 export const formatDateKey = (year: number, month: number, day: number): string => {
@@ -138,9 +157,11 @@ export const StudentDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const fetchDashboardData = useCallback(async (): Promise<DashboardData | null> => {
     if (isDashboardFetchingRef.current) return dashboardDataRef.current;
     isDashboardFetchingRef.current = true;
+    const reqEpoch = getAuthEpoch();
     setIsDashboardLoading(true);
     try {
       const data = await api.dashboard.getDashboard();
+      if (getAuthEpoch() !== reqEpoch) return null;
       if (data) {
         setDashboardData(data);
         if (data.points) {
@@ -157,9 +178,10 @@ export const StudentDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         // Persist dashboard snapshot to local cache in background
         void (async () => {
           try {
-            const session = await storage.getStudentSession();
-            const studentId = session?.studentId ?? session?.userId ?? 'default';
-            await storage.setCache(`kreativa_cache_dashboard_${studentId}`, data);
+            if (getAuthEpoch() !== reqEpoch) return;
+            const ownerKey = await storage.getCacheOwnerKey();
+            if (!ownerKey || getAuthEpoch() !== reqEpoch) return;
+            await storage.setCache(`kreativa_cache_dashboard_${ownerKey}`, data);
           } catch {
             // ignore cache write errors
           }
@@ -171,7 +193,9 @@ export const StudentDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       console.warn('[Dashboard Fetch Warning]', err?.message || err);
     } finally {
       isDashboardFetchingRef.current = false;
-      setIsDashboardLoading(false);
+      if (getAuthEpoch() === reqEpoch) {
+        setIsDashboardLoading(false);
+      }
     }
     return null;
   }, []);
@@ -187,11 +211,13 @@ export const StudentDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const fetchCourses = useCallback(async (isRefresh = false): Promise<Course[]> => {
     if (isCoursesFetchingRef.current) return coursesRef.current;
     isCoursesFetchingRef.current = true;
+    const reqEpoch = getAuthEpoch();
     if (!isRefresh && coursesRef.current.length === 0) {
       setIsCoursesLoading(true);
     }
     try {
       const { academicYearId, courses: liveCourses } = await api.courses.listWithMeta();
+      if (getAuthEpoch() !== reqEpoch) return [];
       if (academicYearId != null) {
         setCoursesAcademicYearId(academicYearId);
       }
@@ -199,11 +225,12 @@ export const StudentDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         setCourses(liveCourses);
         coursesRef.current = liveCourses;
         try {
-          const session = await storage.getStudentSession();
-          const studentId = session?.studentId ?? session?.userId ?? 'default';
-          await storage.setCache(`kreativa_cache_courses_${studentId}`, liveCourses);
-          if (academicYearId != null) {
-            await storage.setCache(`kreativa_cache_courses_year_${studentId}`, academicYearId);
+          const ownerKey = await storage.getCacheOwnerKey();
+          if (ownerKey && getAuthEpoch() === reqEpoch) {
+            await storage.setCache(`kreativa_cache_courses_${ownerKey}`, liveCourses);
+            if (academicYearId != null) {
+              await storage.setCache(`kreativa_cache_courses_year_${ownerKey}`, academicYearId);
+            }
           }
         } catch {
           // ignore cache write errors
@@ -214,7 +241,9 @@ export const StudentDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       console.warn('[Courses Fetch Warning]', err?.message || err);
     } finally {
       isCoursesFetchingRef.current = false;
-      setIsCoursesLoading(false);
+      if (getAuthEpoch() === reqEpoch) {
+        setIsCoursesLoading(false);
+      }
     }
     return coursesRef.current;
   }, []);
@@ -303,16 +332,23 @@ export const StudentDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const fetchProfile = useCallback(async (): Promise<Partial<StudentProfile> | null> => {
     if (isProfileFetchingRef.current) return null;
     isProfileFetchingRef.current = true;
+    const reqEpoch = getAuthEpoch();
     try {
       const liveProfile = await api.profile.getProfile();
+      if (getAuthEpoch() !== reqEpoch) return null;
       if (liveProfile && liveProfile.fullName) {
         setStudentProfile((prev) => {
           const merged = { ...prev, ...liveProfile };
           void (async () => {
             try {
-              const studentId = merged.studentId ?? merged.userId ?? 'default';
-              await storage.setCache(`kreativa_cache_profile_${studentId}`, liveProfile);
-              await storage.setStudentSession(merged);
+              if (getAuthEpoch() !== reqEpoch) return;
+              const ownerKey = await storage.getCacheOwnerKey(merged);
+              if (ownerKey && getAuthEpoch() === reqEpoch) {
+                await storage.setCache(`kreativa_cache_profile_${ownerKey}`, liveProfile);
+              }
+              if (getAuthEpoch() === reqEpoch) {
+                await storage.setStudentSession(merged);
+              }
             } catch {
               // ignore cache/session write error
             }
@@ -329,14 +365,17 @@ export const StudentDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return null;
   }, []);
 
-  // Student Profile State (starts with D 0, L 6, H 8 -> 14 pts)
-  const [studentProfile, setStudentProfile] = useState<StudentProfile>(STUDENT_PROFILE);
+  // Student Profile State (clean empty skeleton until session/API hydrates)
+  const [studentProfile, setStudentProfile] = useState<StudentProfile>(EMPTY_STUDENT_PROFILE);
 
-  // Restore saved student profile from persistent storage on app startup
+  // Restore saved student profile from persistent storage on provider mount
   useEffect(() => {
+    let isMounted = true;
+    const mountEpoch = getAuthEpoch();
     storage
       .getStudentSession()
       .then(async (saved) => {
+        if (!isMounted || getAuthEpoch() !== mountEpoch) return;
         if (saved) {
           setStudentProfile((prev) => ({
             ...prev,
@@ -354,40 +393,47 @@ export const StudentDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
           // SWR: Instant Profile, Dashboard & Literacy Cache Hydration (<0.05s startup)
           try {
-            const studentId = saved.studentId ?? saved.userId ?? 'default';
-            const cachedProfile = await storage.getCache<Partial<StudentProfile>>(
-              `kreativa_cache_profile_${studentId}`
-            );
-            if (cachedProfile && cachedProfile.fullName) {
-              setStudentProfile((prev) => ({ ...prev, ...cachedProfile }));
-            }
-            const cachedDashboard = await storage.getCache<DashboardData>(`kreativa_cache_dashboard_${studentId}`);
-            if (cachedDashboard) {
-              setDashboardData(cachedDashboard);
-              setIsDashboardLoading(false);
-            }
-            const cachedLit = await storage.getCache<any>(`kreativa_cache_literacy_${studentId}`);
-            if (cachedLit && Array.isArray(cachedLit.entries) && cachedLit.entries.length > 0) {
-              setLiteracyEntries(cachedLit.entries);
-            }
-            const cachedCourses = await storage.getCache<Course[]>(`kreativa_cache_courses_${studentId}`);
-            if (cachedCourses && Array.isArray(cachedCourses) && cachedCourses.length > 0) {
-              setCourses(cachedCourses);
-              coursesRef.current = cachedCourses;
-            }
-            const cachedCoursesYear = await storage.getCache<number>(`kreativa_cache_courses_year_${studentId}`);
-            if (cachedCoursesYear != null) {
-              setCoursesAcademicYearId(cachedCoursesYear);
+            const ownerKey = await storage.getCacheOwnerKey(saved);
+            if (ownerKey && isMounted && getAuthEpoch() === mountEpoch) {
+              const cachedProfile = await storage.getCache<Partial<StudentProfile>>(
+                `kreativa_cache_profile_${ownerKey}`
+              );
+              if (cachedProfile && cachedProfile.fullName && isMounted && getAuthEpoch() === mountEpoch) {
+                setStudentProfile((prev) => ({ ...prev, ...cachedProfile }));
+              }
+              const cachedDashboard = await storage.getCache<DashboardData>(`kreativa_cache_dashboard_${ownerKey}`);
+              if (cachedDashboard && isMounted && getAuthEpoch() === mountEpoch) {
+                setDashboardData(cachedDashboard);
+                setIsDashboardLoading(false);
+              }
+              const cachedLit = await storage.getCache<any>(`kreativa_cache_literacy_${ownerKey}`);
+              if (cachedLit && Array.isArray(cachedLit.entries) && cachedLit.entries.length > 0 && isMounted && getAuthEpoch() === mountEpoch) {
+                setLiteracyEntries(cachedLit.entries);
+              }
+              const cachedCourses = await storage.getCache<Course[]>(`kreativa_cache_courses_${ownerKey}`);
+              if (cachedCourses && Array.isArray(cachedCourses) && cachedCourses.length > 0 && isMounted && getAuthEpoch() === mountEpoch) {
+                setCourses(cachedCourses);
+                coursesRef.current = cachedCourses;
+              }
+              const cachedCoursesYear = await storage.getCache<number>(`kreativa_cache_courses_year_${ownerKey}`);
+              if (cachedCoursesYear != null && isMounted && getAuthEpoch() === mountEpoch) {
+                setCoursesAcademicYearId(cachedCoursesYear);
+              }
             }
           } catch {
             // ignore
           }
 
           // Background live sync from GET /api/profile so Sidebar immediately reflects DB
-          void fetchProfile();
+          if (isMounted && getAuthEpoch() === mountEpoch) {
+            void fetchProfile();
+          }
         }
       })
       .catch(() => {});
+    return () => {
+      isMounted = false;
+    };
   }, [fetchProfile]);
 
   // Fetch live habit records for a specific yearMonth from backend API
@@ -461,17 +507,20 @@ export const StudentDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const fetchLiteracyLogs = useCallback(async () => {
     if (isLiteracyLogsFetchingRef.current) return literacyEntriesRef.current;
     isLiteracyLogsFetchingRef.current = true;
+    const reqEpoch = getAuthEpoch();
     try {
       const logs = await api.literacy.list();
+      if (getAuthEpoch() !== reqEpoch) return [];
       setLiteracyEntries(logs);
 
       // Persist snapshot to local cache
       void (async () => {
         try {
-          const session = await storage.getStudentSession();
-          const studentId = session?.studentId ?? session?.userId ?? 'default';
-          const cached = await storage.getCache<any>(`kreativa_cache_literacy_${studentId}`);
-          await storage.setCache(`kreativa_cache_literacy_${studentId}`, {
+          if (getAuthEpoch() !== reqEpoch) return;
+          const ownerKey = await storage.getCacheOwnerKey();
+          if (!ownerKey || getAuthEpoch() !== reqEpoch) return;
+          const cached = await storage.getCache<any>(`kreativa_cache_literacy_${ownerKey}`);
+          await storage.setCache(`kreativa_cache_literacy_${ownerKey}`, {
             entries: logs,
             stats: cached?.stats || null,
           });
@@ -493,16 +542,19 @@ export const StudentDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const fetchLiteracyStats = useCallback(async () => {
     if (isLiteracyStatsFetchingRef.current) return null;
     isLiteracyStatsFetchingRef.current = true;
+    const reqEpoch = getAuthEpoch();
     try {
       const stats = await api.literacy.getStats();
+      if (getAuthEpoch() !== reqEpoch) return null;
 
       // Persist snapshot to local cache
       void (async () => {
         try {
-          const session = await storage.getStudentSession();
-          const studentId = session?.studentId ?? session?.userId ?? 'default';
-          const cached = await storage.getCache<any>(`kreativa_cache_literacy_${studentId}`);
-          await storage.setCache(`kreativa_cache_literacy_${studentId}`, {
+          if (getAuthEpoch() !== reqEpoch) return;
+          const ownerKey = await storage.getCacheOwnerKey();
+          if (!ownerKey || getAuthEpoch() !== reqEpoch) return;
+          const cached = await storage.getCache<any>(`kreativa_cache_literacy_${ownerKey}`);
+          await storage.setCache(`kreativa_cache_literacy_${ownerKey}`, {
             entries: cached?.entries || [],
             stats,
           });

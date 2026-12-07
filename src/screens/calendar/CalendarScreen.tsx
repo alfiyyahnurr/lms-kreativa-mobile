@@ -91,8 +91,8 @@ export const CalendarScreen: React.FC = () => {
     let isMounted = true;
     async function hydrateCache() {
       try {
-        const session = await storage.getStudentSession();
-        const studentId = session?.studentId ?? session?.userId ?? 'default';
+        const studentId = await storage.getCacheOwnerKey();
+        if (!studentId) return;
         const cached = await storage.getCache<CalendarEventItem[]>(`kreativa_cache_calendar_${studentId}`);
         if (cached && Array.isArray(cached) && cached.length > 0 && isMounted) {
           setEvents(cached);
@@ -120,9 +120,10 @@ export const CalendarScreen: React.FC = () => {
       const data = await api.calendar.getEvents();
       setEvents(data);
 
-      const session = await storage.getStudentSession();
-      const studentId = session?.studentId ?? session?.userId ?? 'default';
-      await storage.setCache(`kreativa_cache_calendar_${studentId}`, data);
+      const studentId = await storage.getCacheOwnerKey();
+      if (studentId) {
+        await storage.setCache(`kreativa_cache_calendar_${studentId}`, data);
+      }
     } catch (err) {
       console.warn('[Calendar] Failed to load calendar events:', err);
     } finally {

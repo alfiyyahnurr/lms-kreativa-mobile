@@ -19,7 +19,25 @@ import {
 import RootNavigator from './src/navigation/RootNavigator';
 import { NotificationProvider } from './src/context/NotificationContext';
 import { StudentDataProvider } from './src/context/StudentDataContext';
-import { AuthProvider } from './src/context/AuthContext';
+import { AuthProvider, useAuth } from './src/context/AuthContext';
+
+function AppContent() {
+  const { isAuthenticated, studentUser, sessionVersion } = useAuth();
+  const sessionKey = isAuthenticated
+    ? `auth_${studentUser?.studentId || studentUser?.userId || studentUser?.email || 'session'}_v${sessionVersion}`
+    : `guest_v${sessionVersion}`;
+
+  return (
+    <StudentDataProvider key={sessionKey}>
+      <NotificationProvider key={sessionKey}>
+        <NavigationContainer key={sessionKey}>
+          <StatusBar style="dark" />
+          <RootNavigator />
+        </NavigationContainer>
+      </NotificationProvider>
+    </StudentDataProvider>
+  );
+}
 
 export default function App() {
   const [fontsLoaded] = useFonts({
@@ -86,14 +104,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <StudentDataProvider>
-          <NotificationProvider>
-            <NavigationContainer>
-              <StatusBar style="dark" />
-              <RootNavigator />
-            </NavigationContainer>
-          </NotificationProvider>
-        </StudentDataProvider>
+        <AppContent />
       </AuthProvider>
     </SafeAreaProvider>
   );
