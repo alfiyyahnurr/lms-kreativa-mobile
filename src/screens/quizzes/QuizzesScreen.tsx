@@ -291,10 +291,7 @@ export const QuizzesScreen: React.FC = () => {
             onRetry={() => fetchQuizzes(true)}
           />
         ) : quizzes.length === 0 ? (
-          <EmptyState
-            icon={HelpCircle}
-            message="No quizzes available."
-          />
+          <EmptyState message="No quizzes available." />
         ) : view === 'table' ? (
           <DataTable
             columns={columns}

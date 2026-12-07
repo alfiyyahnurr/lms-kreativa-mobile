@@ -1072,7 +1072,9 @@ export const HabitsScreen: React.FC = () => {
                   <Text style={styles.loadingText}>Loading…</Text>
                 </View>
               ) : sortedLb.length === 0 ? (
-                <EmptyState icon={Award} message="No class ranking yet." />
+                <Text style={{ fontSize: 13, color: '#78716C', fontFamily: FONTS.regular }}>
+                  No class ranking yet.
+                </Text>
               ) : (
                 <View style={styles.rankList}>
                   {sortedLb.slice(0, 15).map((student, idx) => {

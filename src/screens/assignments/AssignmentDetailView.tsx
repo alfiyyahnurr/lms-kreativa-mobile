@@ -731,7 +731,9 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
                 {feedbackText ? (
                   <Text style={styles.feedbackText}>{feedbackText}</Text>
                 ) : (
-                  <Text style={styles.resubmitNotice}>No written feedback yet.</Text>
+                  <Text style={{ fontFamily: FONTS.regular, fontSize: 14, color: '#94A3B8' }}>
+                    No written feedback yet.
+                  </Text>
                 )}
               </View>
             )}

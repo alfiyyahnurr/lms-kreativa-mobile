@@ -263,10 +263,7 @@ export const AssignmentsScreen: React.FC = () => {
               onRetry={() => fetchAssignments()}
             />
           ) : assignments.length === 0 ? (
-            <EmptyState
-              icon={FileText}
-              message="No assignments found."
-            />
+            <EmptyState message="No assignments found." />
           ) : view === 'table' ? (
             <DataTable
               columns={[

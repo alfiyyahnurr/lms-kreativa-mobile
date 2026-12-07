@@ -454,10 +454,7 @@ export const CoursesScreen: React.FC = () => {
               onRetry={() => fetchCourses(true)}
             />
           ) : courses.length === 0 ? (
-            <EmptyState
-              icon={BookOpen}
-              message="No courses enrolled yet."
-            />
+            <EmptyState message="No courses enrolled yet." />
           ) : view === 'table' ? (
             <DataTable
               columns={courseColumns}

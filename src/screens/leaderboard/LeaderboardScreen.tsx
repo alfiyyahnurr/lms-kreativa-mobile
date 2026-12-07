@@ -432,7 +432,7 @@ export const LeaderboardScreen: React.FC = () => {
         {activeTab === 'house' && !loading && (
           <View style={styles.tabContentContainer}>
             {houses.length === 0 ? (
-              <EmptyState icon={Trophy} message="No house points yet." />
+              <EmptyState message="No house points yet." />
             ) : (
               <View style={styles.houseList}>
                 {houses.map((house, idx) => {
@@ -539,7 +539,7 @@ export const LeaderboardScreen: React.FC = () => {
             <Text style={styles.sectionSubtitle}>Ranking · {currentLevelLabel}</Text>
 
             {jenjangRows.length === 0 ? (
-              <EmptyState icon={Trophy} message="No jenjang rankings yet." />
+              <EmptyState message="No jenjang rankings yet." />
             ) : (
               <View style={styles.tableCard}>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tableScrollContent}>
@@ -725,7 +725,7 @@ export const LeaderboardScreen: React.FC = () => {
 
             {/* Table below podium matching Web LMS */}
             {classRows.length === 0 ? (
-              <EmptyState icon={Trophy} message="No class rankings yet." />
+              <EmptyState message="No class rankings yet." />
             ) : (
               <View style={styles.tableCard}>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tableScrollContent}>

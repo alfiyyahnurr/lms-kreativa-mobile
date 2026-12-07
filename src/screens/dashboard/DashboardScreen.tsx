@@ -314,7 +314,7 @@ export const DashboardScreen: React.FC = () => {
           <Text style={styles.sectionTitle}>Announcements</Text>
 
           {announcementsList.length === 0 ? (
-            <Text style={styles.emptyNotice}>No announcements available.</Text>
+            <Text style={styles.emptyNotice}>No announcements.</Text>
           ) : (
             <>
               <View style={styles.subList}>

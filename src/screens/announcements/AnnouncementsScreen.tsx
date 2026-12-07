@@ -245,13 +245,7 @@ export const AnnouncementsScreen: React.FC = () => {
         {/* Empty State matching Web LMS */}
         {!loading && !error && filteredItems.length === 0 ? (
           <EmptyState
-            icon={Megaphone}
             message={filter === 'unread' ? 'No unread announcements.' : 'No announcements.'}
-            description={
-              filter === 'unread'
-                ? 'All recent updates have already been marked as read.'
-                : 'There are currently no active announcements from your school.'
-            }
           />
         ) : null}
 

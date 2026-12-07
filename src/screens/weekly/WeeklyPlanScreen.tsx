@@ -304,10 +304,7 @@ export const WeeklyPlanScreen: React.FC = () => {
             <ActivityIndicator size="large" color={SEC_HS.navy} />
           </View>
         ) : sessions.length === 0 ? (
-          <EmptyState
-            boxed
-            title="No sessions scheduled this week."
-          />
+          <EmptyState message="No sessions scheduled this week." />
         ) : (
           <>
             {/* 5 Day Selector Chips (Scrollable Horizontal Row) */}
@@ -348,10 +345,7 @@ export const WeeklyPlanScreen: React.FC = () => {
             <Text style={styles.scheduleTitle}>Today&apos;s schedule</Text>
 
             {byDay[selectedDayIndex].length === 0 ? (
-              <EmptyState
-                boxed
-                title="No sessions on this day."
-              />
+              <EmptyState message="No sessions on this day." />
             ) : (
               /* Timeline 3-Column Layout (Web Mobile Aligned) */
               <View style={styles.timelineList}>

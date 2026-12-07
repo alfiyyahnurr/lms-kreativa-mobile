@@ -263,7 +263,11 @@ export const QuizTakingScreen: React.FC<QuizTakingScreenProps> = ({
                 <Text style={styles.introBody}>Loading quiz...</Text>
               </View>
             ) : questions.length === 0 ? (
-              <Text style={styles.introBody}>No questions available for this quiz.</Text>
+              <View style={{ paddingVertical: 32, alignItems: 'center' }}>
+                <Text style={{ fontFamily: FONTS.regular, fontSize: 14, color: '#475569', textAlign: 'center' }}>
+                  No questions available for this quiz.
+                </Text>
+              </View>
             ) : (
               <>
                 {instructions?.trim() ? (
@@ -311,8 +315,10 @@ export const QuizTakingScreen: React.FC<QuizTakingScreenProps> = ({
             <ArrowLeft size={16} color="#475569" />
             <Text style={styles.backButtonText}>{backLabel}</Text>
           </TouchableOpacity>
-          <View style={styles.card}>
-            <Text style={styles.introBody}>No questions available for this quiz.</Text>
+          <View style={[styles.card, { paddingVertical: 32, alignItems: 'center' }]}>
+            <Text style={{ fontFamily: FONTS.regular, fontSize: 14, color: '#475569', textAlign: 'center' }}>
+              No questions available for this quiz.
+            </Text>
           </View>
         </ScrollView>
       </View>

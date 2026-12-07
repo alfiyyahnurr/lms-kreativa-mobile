@@ -6,6 +6,7 @@ import { useStudentData } from '../../context/StudentDataContext';
 import { ExamItem } from '../../types';
 import AppHeader from '../../components/navigation/AppHeader';
 import ErrorState from '../../components/feedback/ErrorState';
+import EmptyState from '../../components/feedback/EmptyState';
 import { FONTS, SHADOWS, COLORS } from '../../constants/theme';
 import Badge from '../../components/common/Badge';
 import QuizTakingScreen from '../quizzes/QuizTakingScreen';
@@ -102,12 +103,7 @@ export const ExamsScreen: React.FC = () => {
             onRetry={refreshAllData}
           />
         ) : exams.length === 0 ? (
-          /* Centered Empty State Text matching Screenshot 110159 */
-          <View style={styles.emptyContainer}>
-            <Text style={styles.emptyMessageText}>
-              No exams scheduled.
-            </Text>
-          </View>
+          <EmptyState message="No exams scheduled." />
         ) : view === 'table' ? (
           <DataTable
             columns={[

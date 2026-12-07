@@ -16,6 +16,7 @@ import { CourseForum, ForumPost } from '../../types';
 import { api } from '../../services/api';
 import { FONTS, SHADOWS } from '../../constants/theme';
 import HtmlRenderer from '../../components/common/HtmlRenderer';
+import EmptyState from '../../components/feedback/EmptyState';
 
 interface ForumDetailViewProps {
   forum: CourseForum;
@@ -138,11 +139,7 @@ export const ForumDetailView: React.FC<ForumDetailViewProps> = ({ forum: initial
             <Text style={styles.loadingText}>Loading discussion...</Text>
           </View>
         ) : posts.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <Text style={styles.emptyText}>
-              No posts in this discussion yet. Be the first to write one.
-            </Text>
-          </View>
+          <EmptyState message="No posts in this discussion yet. Be the first to write one." />
         ) : (
           <View style={styles.postsList}>
             {posts.map((post) => {

@@ -856,11 +856,11 @@ export const LiteracyScreen: React.FC = () => {
                     </Text>
                   </View>
                 ) : entries.length === 0 ? (
-                  <EmptyState
-                    icon={Library}
-                    message="No reading entries yet."
-                    description="Tap + Add Entry above to log your first reading text."
-                  />
+                  <View style={{ paddingVertical: 50, alignItems: 'center', justifyContent: 'center' }}>
+                    <Text style={{ fontSize: 14, color: '#78716C', fontFamily: FONTS.regular, textAlign: 'center' }}>
+                      No reading entries yet.
+                    </Text>
+                  </View>
                 ) : (
                   <View style={styles.entryList}>
                     {entries.map((entry) => {

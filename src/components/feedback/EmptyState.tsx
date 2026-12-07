@@ -32,7 +32,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   actionLabel,
   onAction,
 }) => {
-  const displayTitle = title || message || 'Nothing here yet.';
+  const displayTitle = title || message || 'Nothing here yet';
   const displayDesc = description || subtitle;
 
   return (
@@ -85,11 +85,12 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   title: {
-    fontSize: 17,
+    fontSize: 18,
     fontFamily: FONTS.medium,
     fontWeight: '500',
     color: '#0F172A',
     textAlign: 'center',
+    marginBottom: 4,
   },
   boxedTitle: {
     fontSize: 14,
@@ -97,6 +98,7 @@ const styles = StyleSheet.create({
     fontWeight: '400',
     color: '#475569',
     textAlign: 'center',
+    marginBottom: 0,
   },
   description: {
     fontSize: 14,

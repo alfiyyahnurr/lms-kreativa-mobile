@@ -141,7 +141,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    padding: 32,
+    padding: 48,
     alignItems: 'center',
   },
   emptyText: {

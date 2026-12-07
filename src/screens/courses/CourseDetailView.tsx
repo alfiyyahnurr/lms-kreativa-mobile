@@ -31,6 +31,7 @@ import {
   Pin,
 } from 'lucide-react-native';
 import { COLORS, RADIUS, SPACING, SHADOWS, FONTS } from '../../constants/theme';
+import EmptyState from '../../components/feedback/EmptyState';
 import {
   Course,
   CourseSession,
@@ -987,9 +988,7 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({
           {selfPacedPane === 'assignments' && (
             <View style={styles.assignmentsContainer}>
               {liveAssignments.length === 0 ? (
-                <View style={styles.emptyCenteredContainer}>
-                  <Text style={styles.emptyCenteredText}>No assignments for this course yet.</Text>
-                </View>
+                <EmptyState message="No assignments for this course yet." />
               ) : (
                 liveAssignments.map((a) => (
                   <TouchableOpacity
@@ -1033,9 +1032,7 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({
           {selfPacedPane === 'quizzes' && (
             <View style={styles.quizzesContainer}>
               {liveQuizzes.length === 0 ? (
-                <View style={styles.emptyCenteredContainer}>
-                  <Text style={styles.emptyCenteredText}>No quizzes for this course yet.</Text>
-                </View>
+                <EmptyState message="No quizzes for this course yet." />
               ) : (
                 liveQuizzes.map((q) => {
                   const statusMeta = getQuizStatusMeta(q.attempt_status || q.status);
@@ -1072,9 +1069,7 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({
           {selfPacedPane === 'gradebook' && (
             <View style={styles.gradeContainer}>
               {liveScores.filter((s) => s.score != null).length === 0 ? (
-                <View style={styles.emptyCenteredContainer}>
-                  <Text style={styles.emptyCenteredText}>No gradebook entries yet.</Text>
-                </View>
+                <EmptyState message="No gradebook entries yet." />
               ) : (
                 liveScores
                   .filter((s) => s.score != null)
@@ -1604,21 +1599,10 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({
             </View>
 
             {/* Individual Session Cards or Table */}
-            {filteredSessions.length === 0 ? (
-              <View style={styles.emptySessionsContainer}>
-                <Text style={styles.emptySessionsText}>
-                  No sessions match your filters.
-                </Text>
-                {(searchQuery.trim().length > 0 || selectedStatuses.length > 0 || prePostFilter !== 'any' || fromDate !== '' || toDate !== '') && (
-                  <TouchableOpacity
-                    style={styles.resetFiltersBtn}
-                    onPress={handleClearFilters}
-                    activeOpacity={0.8}
-                  >
-                    <Text style={styles.resetFiltersBtnText}>Reset Filters</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
+            {liveSessions.length === 0 ? (
+              <EmptyState message="No sessions yet." />
+            ) : filteredSessions.length === 0 ? (
+              <EmptyState message="No sessions match your filters." />
             ) : view === 'table' ? (
               <DataTable
                 columns={sessionColumns}
@@ -1766,9 +1750,7 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({
         {activeTab === 'assignments' && (
           <View style={styles.assignmentsContainer}>
             {liveAssignments.length === 0 ? (
-              <View style={styles.emptyCenteredContainer}>
-                <Text style={styles.emptyCenteredText}>No assignments assigned yet.</Text>
-              </View>
+              <EmptyState message="No assignments yet." />
             ) : view === 'table' ? (
               <DataTable
                 columns={courseAssignmentColumns}
@@ -1816,9 +1798,7 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({
         {activeTab === 'quizzes' && (
           <View style={styles.quizzesContainer}>
             {liveQuizzes.length === 0 ? (
-              <View style={styles.emptyCenteredContainer}>
-                <Text style={styles.emptyCenteredText}>No checkpoint quizzes yet.</Text>
-              </View>
+              <EmptyState message="No quizzes yet." />
             ) : view === 'table' ? (
               <DataTable
                 columns={courseQuizColumns}
@@ -1864,9 +1844,7 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({
         {activeTab === 'grade' && (
           <View style={styles.gradeContainer}>
             {liveScores.length === 0 ? (
-              <View style={styles.emptyCenteredContainer}>
-                <Text style={styles.emptyCenteredText}>No gradebook entries yet.</Text>
-              </View>
+              <EmptyState message="No grades recorded yet." />
             ) : view === 'table' ? (
               <DataTable columns={courseScoreColumns} data={liveScores} />
             ) : (
@@ -1896,9 +1874,7 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({
         {activeTab === 'forums' && (
           <View style={styles.forumsContainer}>
             {liveForums.length === 0 ? (
-              <View style={styles.emptyCenteredContainer}>
-                <Text style={styles.emptyCenteredText}>No forums yet.</Text>
-              </View>
+              <EmptyState message="No discussion forums yet." />
             ) : view === 'table' ? (
               <DataTable
                 columns={courseForumColumns}

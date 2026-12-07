@@ -507,8 +507,8 @@ const styles = StyleSheet.create({
   },
   emptyMaterialsText: {
     fontFamily: FONTS.regular,
-    fontSize: 13.5,
-    color: '#64748B',
+    fontSize: 14,
+    color: '#475569',
     lineHeight: 20,
   },
   materialsListContainer: {
