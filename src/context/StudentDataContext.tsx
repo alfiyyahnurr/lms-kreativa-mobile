@@ -22,7 +22,6 @@ import {
   STUDENT_PROFILE,
   EXAMS_DATA,
   GRADES_DATA,
-  getWeeklyPlanForWeek,
 } from '../data/mockData';
 import { api } from '../services/api';
 import storage from '../services/storage';
@@ -965,7 +964,7 @@ export const StudentDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         clearLiteracyEntries,
         getSessions: () => [],
         getSessionDetail: () => null,
-        getWeeklyPlan: getWeeklyPlanForWeek,
+        getWeeklyPlan: () => [],
         dashboardData,
         isDashboardLoading,
         fetchDashboardData,

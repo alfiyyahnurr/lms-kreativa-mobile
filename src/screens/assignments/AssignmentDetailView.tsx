@@ -23,6 +23,7 @@ import { FONTS } from '../../constants/theme';
 import { Assignment, AssignmentDetailResponse } from '../../types';
 import { api } from '../../services/api';
 import ToastAlert from '../../components/feedback/ToastAlert';
+import HtmlRenderer from '../../components/common/HtmlRenderer';
 
 interface UploadedFileItem {
   url: string;
@@ -440,15 +441,27 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
             {/* 3. Card: Instructions matching Web LMS */}
             <View style={styles.card}>
               <Text style={styles.cardSectionTitle}>Instructions</Text>
-              <Text style={styles.instructionsText}>
-                {instructions || 'No instructions provided.'}
-              </Text>
+              {instructions ? (
+                <HtmlRenderer
+                  content={instructions}
+                  fontSize={14}
+                  lineHeight={22}
+                  color="#334155"
+                />
+              ) : (
+                <Text style={styles.instructionsText}>No instructions provided.</Text>
+              )}
             </View>
 
             {showOverview && (
               <View style={styles.card}>
                 <Text style={styles.cardSectionTitle}>Overview</Text>
-                <Text style={styles.instructionsText}>{description}</Text>
+                <HtmlRenderer
+                  content={description}
+                  fontSize={14}
+                  lineHeight={22}
+                  color="#334155"
+                />
               </View>
             )}
 

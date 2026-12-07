@@ -18,6 +18,7 @@ import { storage } from '../../services/storage';
 import { Announcement } from '../../types';
 import AppHeader from '../../components/navigation/AppHeader';
 import EmptyState from '../../components/feedback/EmptyState';
+import HtmlRenderer, { stripHtmlToText } from '../../components/common/HtmlRenderer';
 
 // Web LMS Design Tokens
 const SEC_HS = {
@@ -279,7 +280,7 @@ export const AnnouncementsScreen: React.FC = () => {
 
                 {/* Content Snippet (line-clamp-2 matching Web LMS) */}
                 <Text style={styles.cardSnippet} numberOfLines={2}>
-                  {item.content}
+                  {stripHtmlToText(item.content)}
                 </Text>
 
                 {/* Meta: Author • Date matching Web LMS */}
@@ -324,9 +325,12 @@ export const AnnouncementsScreen: React.FC = () => {
               style={styles.modalBodyScroll}
               showsVerticalScrollIndicator={false}
             >
-              <Text style={styles.modalBodyText}>
-                {selectedAnnouncement?.content}
-              </Text>
+              <HtmlRenderer
+                content={selectedAnnouncement?.content}
+                fontSize={14.5}
+                lineHeight={22}
+                color="#334155"
+              />
             </ScrollView>
 
             {/* Modal Footer */}

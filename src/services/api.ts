@@ -1021,7 +1021,7 @@ export const api = {
   assignments: {
     // GET {{baseUrl}}/api/assignments
     list: async (): Promise<Assignment[]> => {
-      const raw = await requestApi<any[]>('/api/assignments', 'GET', undefined, []);
+      const raw = await requestApi<any[]>('/api/assignments', 'GET');
       if (!Array.isArray(raw)) return [];
       return raw.map((a: any) => {
         const dueDateFormatted = a.due_date
@@ -1135,14 +1135,6 @@ export const api = {
           submissionText: payload.submissionText?.trim() || undefined,
           submissionUrl: payload.submissionUrl?.trim() || undefined,
           files: payload.files && payload.files.length > 0 ? payload.files : undefined,
-        },
-        {
-          id: Date.now(),
-          assignmentId,
-          submissionText: payload.submissionText || '',
-          submissionUrl: payload.submissionUrl || '',
-          status: 'submitted',
-          submittedAt: new Date().toISOString(),
         }
       );
     },
@@ -1154,7 +1146,7 @@ export const api = {
   quizzes: {
     // GET {{baseUrl}}/api/quizzes
     list: async (): Promise<Quiz[]> => {
-      const raw = await requestApi<any[]>('/api/quizzes', 'GET', undefined, []);
+      const raw = await requestApi<any[]>('/api/quizzes', 'GET');
       if (!Array.isArray(raw)) return [];
       return raw.map((q: any) => ({
         id: Number(q.id),
@@ -1202,11 +1194,7 @@ export const api = {
 
     // POST {{baseUrl}}/api/quizzes/{{quizId}}/start
     start: async (quizId: number) => {
-      return requestApi(`/api/quizzes/${quizId}/start`, 'POST', undefined, {
-        attemptId: 1,
-        quizId,
-        startedAt: new Date().toISOString(),
-      });
+      return requestApi(`/api/quizzes/${quizId}/start`, 'POST');
     },
 
     // POST {{baseUrl}}/api/quizzes/{{quizId}}/answer
@@ -1220,11 +1208,7 @@ export const api = {
         answerNumeric?: number;
       }
     ) => {
-      return requestApi(`/api/quizzes/${quizId}/answer`, 'POST', payload, {
-        success: true,
-        quizId,
-        ...payload,
-      });
+      return requestApi(`/api/quizzes/${quizId}/answer`, 'POST', payload);
     },
 
     // POST {{baseUrl}}/api/quizzes/{{quizId}}/submit
@@ -1232,14 +1216,7 @@ export const api = {
       quizId: number,
       payload: { attemptId: number; answers?: any[]; score?: number; timeSpent?: number }
     ) => {
-      return requestApi(`/api/quizzes/${quizId}/submit`, 'POST', payload, {
-        success: true,
-        quizId,
-        attemptId: payload.attemptId,
-        score: payload.score || 80,
-        timeSpent: payload.timeSpent || 120,
-        status: 'completed',
-      });
+      return requestApi(`/api/quizzes/${quizId}/submit`, 'POST', payload);
     },
   },
 

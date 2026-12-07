@@ -15,22 +15,11 @@ import { ArrowLeft, MessageSquareReply } from 'lucide-react-native';
 import { CourseForum, ForumPost } from '../../types';
 import { api } from '../../services/api';
 import { FONTS, SHADOWS } from '../../constants/theme';
+import HtmlRenderer from '../../components/common/HtmlRenderer';
 
 interface ForumDetailViewProps {
   forum: CourseForum;
   onBack: () => void;
-}
-
-function stripHtmlTags(raw: string): string {
-  return raw
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/p>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .trim();
 }
 
 function formatPostTimestamp(ts?: string | null): string {
@@ -184,7 +173,13 @@ export const ForumDetailView: React.FC<ForumDetailViewProps> = ({ forum: initial
                         )}
                       </View>
 
-                      <Text style={styles.postContent}>{stripHtmlTags(post.content || '')}</Text>
+                      <HtmlRenderer
+                        content={post.content}
+                        fontSize={14}
+                        lineHeight={21}
+                        color="#334155"
+                        style={{ marginTop: 4 }}
+                      />
 
                       <View style={styles.postFooterRow}>
                         <Text style={styles.timestampText}>
