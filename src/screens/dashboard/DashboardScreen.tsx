@@ -245,42 +245,40 @@ export const DashboardScreen: React.FC = () => {
           {pendingList.length === 0 ? (
             <Text style={styles.emptyNotice}>All caught up!</Text>
           ) : (
-            <>
-              <View style={styles.subList}>
-                {pendingList.map((item: any, idx: number) => (
-                  <TouchableOpacity
-                    key={item.id || idx}
-                    style={styles.subCardItem}
-                    onPress={() =>
-                      (navigation as any).navigate('AssignmentsTab', {
-                        assignmentId: item.id,
-                        isDetail: true,
-                      })
-                    }
-                    activeOpacity={0.7}
-                  >
-                    <View style={styles.subCardContent}>
-                      <Text style={styles.subCardTitle} numberOfLines={2}>
-                        {item.title}
-                      </Text>
-                      <Text style={styles.subCardSub}>Due: {formatDueDate(item.dueDate || item.due_date)}</Text>
-                    </View>
-                    <View style={styles.pendingPill}>
-                      <Text style={styles.pendingPillText}>Pending</Text>
-                    </View>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              <TouchableOpacity
-                onPress={() => (navigation as any).navigate('AssignmentsTab', { isDetail: false })}
-                style={styles.viewAllRow}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.cardLink}>View all assignments →</Text>
-              </TouchableOpacity>
-            </>
+            <View style={styles.subList}>
+              {pendingList.map((item: any, idx: number) => (
+                <TouchableOpacity
+                  key={item.id || idx}
+                  style={styles.subCardItem}
+                  onPress={() =>
+                    (navigation as any).navigate('AssignmentsTab', {
+                      assignmentId: item.id,
+                      isDetail: true,
+                    })
+                  }
+                  activeOpacity={0.7}
+                >
+                  <View style={styles.subCardContent}>
+                    <Text style={styles.subCardTitle} numberOfLines={2}>
+                      {item.title}
+                    </Text>
+                    <Text style={styles.subCardSub}>Due: {formatDueDate(item.dueDate || item.due_date)}</Text>
+                  </View>
+                  <View style={styles.pendingPill}>
+                    <Text style={styles.pendingPillText}>Pending</Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
           )}
+
+          <TouchableOpacity
+            onPress={() => (navigation as any).navigate('AssignmentsTab', { isDetail: false })}
+            style={styles.viewAllRow}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.cardLink}>View all assignments →</Text>
+          </TouchableOpacity>
         </Card>
 
         {/* Recent Scores Card matching Web LMS */}
@@ -316,32 +314,30 @@ export const DashboardScreen: React.FC = () => {
           {announcementsList.length === 0 ? (
             <Text style={styles.emptyNotice}>No announcements.</Text>
           ) : (
-            <>
-              <View style={styles.subList}>
-                {announcementsList.map((item: any, idx: number) => (
-                  <TouchableOpacity
-                    key={item.id || idx}
-                    style={styles.announcementBox}
-                    onPress={() => (navigation as any).navigate('AnnouncementsTab')}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={styles.subCardTitle}>{item.title}</Text>
-                    <Text style={styles.announcementDesc} numberOfLines={2}>
-                      {item.content}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              <TouchableOpacity
-                onPress={() => (navigation as any).navigate('AnnouncementsTab')}
-                style={styles.viewAllRow}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.cardLink}>View all announcements →</Text>
-              </TouchableOpacity>
-            </>
+            <View style={styles.subList}>
+              {announcementsList.map((item: any, idx: number) => (
+                <TouchableOpacity
+                  key={item.id || idx}
+                  style={styles.announcementBox}
+                  onPress={() => (navigation as any).navigate('AnnouncementsTab')}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.subCardTitle}>{item.title}</Text>
+                  <Text style={styles.announcementDesc} numberOfLines={2}>
+                    {item.content}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
           )}
+
+          <TouchableOpacity
+            onPress={() => (navigation as any).navigate('AnnouncementsTab')}
+            style={styles.viewAllRow}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.cardLink}>View all announcements →</Text>
+          </TouchableOpacity>
         </Card>
           </>
         )}
@@ -553,7 +549,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   viewAllRow: {
-    marginTop: 2,
+    marginTop: 12,
     alignSelf: 'flex-start',
   },
   scoreGreenText: {
