@@ -466,15 +466,21 @@ export interface ScheduleItem {
 }
 
 export interface ExamItem {
-  id: string;
-  course: string;
-  code: string;
-  type: string;
-  date: string;
-  time: string;
-  room: string;
-  seatNumber: string;
-  status: 'upcoming' | 'completed';
+  id: number | string;
+  course_id?: number;
+  title: string;
+  course_name: string;
+  exam_type?: 'midterm' | 'final' | 'practice_exam' | string | null;
+  scheduled_date?: string | null;
+  start_time?: string | null;
+  end_time?: string | null;
+  duration_mins?: number | null;
+  duration_minutes?: number | null;
+  question_count?: number | string | null;
+  attempt_status?: string | null;
+  attempt_score?: number | string | null;
+  max_score?: number | string | null;
+  status?: string | null;
 }
 
 export interface SubjectGrade {

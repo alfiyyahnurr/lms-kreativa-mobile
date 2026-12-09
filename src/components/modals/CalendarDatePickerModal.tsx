@@ -42,9 +42,9 @@ export const CalendarDatePickerModal: React.FC<CalendarDatePickerModalProps> = (
   initialDate,
   title = 'Select Date',
 }) => {
-  // Parse initial date or default to 2026-09-21 (Term 1 demo time)
+  // Parse initial date or default to today
   const parseInitialDate = (str?: string): Date => {
-    if (!str) return new Date(2026, 8, 21); // Sep 21, 2026
+    if (!str) return new Date();
     if (str.includes('/')) {
       const parts = str.split('/');
       if (parts.length === 3) {
@@ -52,7 +52,7 @@ export const CalendarDatePickerModal: React.FC<CalendarDatePickerModalProps> = (
       }
     }
     const d = new Date(str);
-    return isNaN(d.getTime()) ? new Date(2026, 8, 21) : d;
+    return isNaN(d.getTime()) ? new Date() : d;
   };
 
   const [currentMonthDate, setCurrentMonthDate] = useState<Date>(() => parseInitialDate(initialDate));

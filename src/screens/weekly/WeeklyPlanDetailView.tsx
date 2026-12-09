@@ -281,14 +281,14 @@ export const WeeklyPlanDetailView: React.FC<WeeklyPlanDetailViewProps> = ({
         <View style={styles.contentCard}>
           <Text style={styles.contentLabel}>CONTENT</Text>
           <Text style={styles.contentTitle}>
-            {session.courseName} Term 1 Week 10 — S4 A
+            {session.title || session.courseName}
           </Text>
         </View>
 
         {/* Footer info: Time and Room */}
         <View style={styles.footerInfo}>
           <Text style={styles.footerInfoText}>
-            {session.time}   {session.room || 'HS Block'}
+            {[session.time, session.room].filter(Boolean).join('   ')}
           </Text>
         </View>
       </ScrollView>

@@ -18,10 +18,6 @@ import {
   DashboardData,
 } from '../types';
 
-import {
-  EXAMS_DATA,
-  GRADES_DATA,
-} from '../data/mockData';
 import { api, getAuthEpoch } from '../services/api';
 import storage from '../services/storage';
 
@@ -100,22 +96,13 @@ interface StudentDataContextType {
   coursesAcademicYearId: number | null;
   isCoursesLoading: boolean;
   fetchCourses: (isRefresh?: boolean) => Promise<Course[]>;
-  assignments: Assignment[];
-  quizzes: Quiz[];
-  exams: ExamItem[];
-  grades: SubjectGrade[];
   announcements: Announcement[];
   fetchAnnouncements: (isRefresh?: boolean) => Promise<Announcement[]>;
   literacyEntries: LiteracyEntry[];
   addLiteracyEntry: (entry: LiteracyEntry, pointsAwarded?: number) => void;
   updateLiteracyEntry: (id: string | number, updated: Partial<LiteracyEntry>) => void;
   deleteLiteracyEntry: (id: string | number) => void;
-  loadSampleLiteracyEntry: () => void;
-  loadAllMockLiteracyEntries: () => void;
   clearLiteracyEntries: () => void;
-  getSessions: (courseId: number, courseName: string, total: number) => any;
-  getSessionDetail: (session: any, course?: Course) => any;
-  getWeeklyPlan: (weekStart: string) => WeeklyPlanSession[];
   // Dashboard Live API Data
   dashboardData: DashboardData | null;
   isDashboardLoading: boolean;
@@ -962,14 +949,6 @@ export const StudentDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     });
   };
 
-  const loadSampleLiteracyEntry = () => {
-    // Testing mock removed
-  };
-
-  const loadAllMockLiteracyEntries = () => {
-    // Testing mock removed
-  };
-
   const clearLiteracyEntries = () => {
     setLiteracyEntries([]);
   };
@@ -1001,22 +980,13 @@ export const StudentDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         coursesAcademicYearId,
         isCoursesLoading,
         fetchCourses,
-        assignments: [],
-        quizzes: [],
-        exams: EXAMS_DATA,
-        grades: GRADES_DATA,
         announcements,
         fetchAnnouncements,
         literacyEntries,
         addLiteracyEntry,
         updateLiteracyEntry,
         deleteLiteracyEntry,
-        loadSampleLiteracyEntry,
-        loadAllMockLiteracyEntries,
         clearLiteracyEntries,
-        getSessions: () => [],
-        getSessionDetail: () => null,
-        getWeeklyPlan: () => [],
         dashboardData,
         isDashboardLoading,
         fetchDashboardData,

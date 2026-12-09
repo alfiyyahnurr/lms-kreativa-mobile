@@ -105,8 +105,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         studentId: authResult.studentId || authResult.user?.studentId,
         userId: authResult.userId || authResult.user?.userId,
         schoolId: authResult.schoolId || authResult.user?.schoolId,
-        fullName: authResult.user?.fullName || 'Student',
-        email: authResult.user?.email || 'student@learn.kreativaglobal.sch.id',
+        fullName: authResult.user?.fullName || '',
+        email: authResult.user?.email || '',
         role: authResult.user?.role || 'student',
       };
 

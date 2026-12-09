@@ -12,7 +12,6 @@ import {
 } from 'react-native';
 import { WebView, WebViewNavigation } from 'react-native-webview';
 import { X } from 'lucide-react-native';
-import { REGISTERED_STUDENTS_DB } from '../../services/api';
 
 const SafeWebView = WebView as unknown as React.ComponentType<any>;
 
@@ -233,19 +232,18 @@ export const GoogleWebViewModal: React.FC<GoogleWebViewModalProps> = ({
     const userObj = payload?.user || payload?.profile || payload || {};
     const detailedProfile = payload?.profile || {};
     const rawEmail = (userObj.email || detailedProfile.email || '').toLowerCase().trim();
-    const matched = rawEmail && REGISTERED_STUDENTS_DB[rawEmail] ? REGISTERED_STUDENTS_DB[rawEmail] : {};
 
     const resolvedUser = {
-      userId: Number(userObj.userId || userObj.id || matched.userId || 0),
-      studentId: Number(userObj.studentId || detailedProfile.studentId || matched.studentId || 0),
-      schoolId: Number(userObj.schoolId || matched.schoolId || 0),
-      fullName: userObj.fullName || userObj.name || detailedProfile.fullName || matched.fullName || '',
-      email: rawEmail || matched.email || '',
+      userId: Number(userObj.userId || userObj.id || 0),
+      studentId: Number(userObj.studentId || detailedProfile.studentId || 0),
+      schoolId: Number(userObj.schoolId || 0),
+      fullName: userObj.fullName || userObj.name || detailedProfile.fullName || '',
+      email: rawEmail,
       role: (userObj.role || 'student') as 'student',
       token: payload?.accessToken || payload?.token || undefined,
-      schoolName: detailedProfile.schoolName || userObj.schoolName || matched.schoolName || '',
-      className: detailedProfile.className || userObj.className || matched.className || null,
-      house: detailedProfile.houseName || userObj.house || matched.house || null,
+      schoolName: detailedProfile.schoolName || userObj.schoolName || '',
+      className: detailedProfile.className || userObj.className || null,
+      house: detailedProfile.houseName || userObj.house || null,
       academicYearName: detailedProfile.academicYear || userObj.academicYearName || null,
     };
 
@@ -438,15 +436,15 @@ export const GoogleWebViewModal: React.FC<GoogleWebViewModalProps> = ({
         const resolvedUser = {
           userId: Number(profile.userId || payload?.userId || userObj.userId || userObj.id || 0),
           studentId: Number(profile.studentId || payload?.studentId || userObj.studentId || 0),
-          schoolId: Number(payload?.schoolId || userObj.schoolId || profile.schoolId || 6),
-          fullName: String(profile.fullName || payload?.fullName || userObj.fullName || userObj.name || 'Student'),
+          schoolId: Number(payload?.schoolId || userObj.schoolId || profile.schoolId || 0),
+          fullName: String(profile.fullName || payload?.fullName || userObj.fullName || userObj.name || ''),
           email: rawEmail,
           role: (payload?.role || userObj.role || 'student') as 'student',
           token: payload?.token || payload?.accessToken || undefined,
-          schoolName: String(profile.schoolName || userObj.schoolName || 'Kreativa Global High School'),
-          className: String(profile.className || userObj.className || 'General Class'),
+          schoolName: String(profile.schoolName || userObj.schoolName || ''),
+          className: profile.className || userObj.className || null,
           house: profile.houseName || userObj.house || null,
-          academicYearName: profile.academicYear || userObj.academicYearName || '2026/2027',
+          academicYearName: profile.academicYear || userObj.academicYearName || null,
         };
 
         console.log('[Auth Source] LIVE DATABASE (Status 200)');

@@ -6,24 +6,28 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
+  RefreshControl,
+  Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect, useRoute } from '@react-navigation/native';
 import AppHeader from '../../components/navigation/AppHeader';
 import ToastAlert from '../../components/feedback/ToastAlert';
-import { api } from '../../services/api';
+import { api, getAuthEpoch } from '../../services/api';
 import { storage } from '../../services/storage';
 import {
   PublishedCard,
   PublishedCardSummary,
 } from '../../types';
-import { rubricPhrase, MOCK_PUBLISHED_CARDS_SUMMARY, MOCK_PUBLISHED_CARDS_DETAIL } from '../../data/mockData';
+import { rubricPhrase } from '../../constants/reportCard';
 
 export const ReportCardScreen: React.FC = () => {
-  const [cards, setCards] = useState<PublishedCardSummary[]>(MOCK_PUBLISHED_CARDS_SUMMARY);
-  const [selectedId, setSelectedId] = useState<number | null>(MOCK_PUBLISHED_CARDS_SUMMARY[0]?.id ?? null);
-  const [card, setCard] = useState<PublishedCard | null>(MOCK_PUBLISHED_CARDS_DETAIL[1] ?? null);
+  const [cards, setCards] = useState<PublishedCardSummary[]>([]);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [card, setCard] = useState<PublishedCard | null>(null);
+  const [initialLoading, setInitialLoading] = useState<boolean>(true);
   const [loading, setLoading] = useState<boolean>(false);
+  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [downloading, setDownloading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -31,28 +35,7 @@ export const ReportCardScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const scrollRef = useRef<any>(null);
-
-  useFocusEffect(
-    useCallback(() => {
-      scrollRef.current?.scrollTo({ y: 0, animated: false });
-      return () => {
-        scrollRef.current?.scrollTo({ y: 0, animated: false });
-      };
-    }, [])
-  );
-
-  useEffect(() => {
-    const unsubscribe = navigation?.addListener?.('tabPress', () => {
-      scrollRef.current?.scrollTo({ y: 0, animated: false });
-    });
-    return unsubscribe;
-  }, [navigation]);
-
-  useEffect(() => {
-    if (route.params?.resetKey) {
-      scrollRef.current?.scrollTo({ y: 0, animated: false });
-    }
-  }, [route.params?.resetKey]);
+  const isFetchingRef = useRef<boolean>(false);
 
   // Instant SWR Cache-First Hydration (< 0.05s)
   useEffect(() => {
@@ -63,8 +46,9 @@ export const ReportCardScreen: React.FC = () => {
         if (!studentId) return;
         const cached = await storage.getCache<any>(`kreativa_cache_reportcards_${studentId}`);
         if (cached && isMounted) {
-          if (Array.isArray(cached.cards) && cached.cards.length > 0) {
+          if (Array.isArray(cached.cards)) {
             setCards(cached.cards);
+            setInitialLoading(false);
           }
           if (cached.selectedId != null) {
             setSelectedId(cached.selectedId);
@@ -83,45 +67,100 @@ export const ReportCardScreen: React.FC = () => {
     };
   }, []);
 
-  // Load published cards list on initial mount
-  useEffect(() => {
-    let isMounted = true;
-    async function fetchCards() {
-      try {
-        const fetchedCards = await api.reportCards.list();
-        if (isMounted && fetchedCards && fetchedCards.length > 0) {
-          setCards(fetchedCards);
-          const firstId = fetchedCards[0].id;
-          setSelectedId(firstId);
-          const detail = await api.reportCards.getReportCard(firstId);
-          if (isMounted) {
-            setCard(detail);
-          }
+  const fetchCards = useCallback(async (isRefresh = false) => {
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
+    const reqEpoch = getAuthEpoch();
 
-          // Persist snapshot to local cache
-          void (async () => {
-            try {
-              const studentId = await storage.getCacheOwnerKey();
-              if (!studentId) return;
-              await storage.setCache(`kreativa_cache_reportcards_${studentId}`, {
-                cards: fetchedCards,
-                selectedId: firstId,
-                card: detail,
-              });
-            } catch {
-              // ignore
-            }
-          })();
-        }
-      } catch (err: any) {
-        // Fallback already pre-set
+    try {
+      if (isRefresh) {
+        setIsRefreshing(true);
+      }
+      setError(null);
+
+      const fetchedCards = await api.reportCards.list();
+      if (getAuthEpoch() !== reqEpoch) return;
+
+      if (fetchedCards && fetchedCards.length > 0) {
+        setCards(fetchedCards);
+        const targetId =
+          selectedId && fetchedCards.some((c) => c.id === selectedId)
+            ? selectedId
+            : fetchedCards[0].id;
+        setSelectedId(targetId);
+
+        const detail = await api.reportCards.getReportCard(targetId);
+        if (getAuthEpoch() !== reqEpoch) return;
+        setCard(detail);
+
+        void (async () => {
+          try {
+            if (getAuthEpoch() !== reqEpoch) return;
+            const studentId = await storage.getCacheOwnerKey();
+            if (!studentId || getAuthEpoch() !== reqEpoch) return;
+            await storage.setCache(`kreativa_cache_reportcards_${studentId}`, {
+              cards: fetchedCards,
+              selectedId: targetId,
+              card: detail,
+            });
+          } catch {
+            // ignore
+          }
+        })();
+      } else {
+        setCards([]);
+        setSelectedId(null);
+        setCard(null);
+        void (async () => {
+          try {
+            if (getAuthEpoch() !== reqEpoch) return;
+            const studentId = await storage.getCacheOwnerKey();
+            if (!studentId || getAuthEpoch() !== reqEpoch) return;
+            await storage.setCache(`kreativa_cache_reportcards_${studentId}`, {
+              cards: [],
+              selectedId: null,
+              card: null,
+            });
+          } catch {
+            // ignore
+          }
+        })();
+      }
+    } catch (err: any) {
+      if (getAuthEpoch() !== reqEpoch) return;
+      console.warn('[ReportCard Fetch Error]', err?.message || err);
+      setError(err instanceof Error ? err.message : 'Could not load report cards');
+    } finally {
+      isFetchingRef.current = false;
+      if (getAuthEpoch() === reqEpoch) {
+        setInitialLoading(false);
+        setIsRefreshing(false);
       }
     }
-    fetchCards();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  }, [selectedId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchCards(false);
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
+      return () => {
+        scrollRef.current?.scrollTo({ y: 0, animated: false });
+      };
+    }, [fetchCards])
+  );
+
+  useEffect(() => {
+    const unsubscribe = navigation?.addListener?.('tabPress', () => {
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
+    });
+    return unsubscribe;
+  }, [navigation]);
+
+  useEffect(() => {
+    if (route.params?.resetKey) {
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
+    }
+  }, [route.params?.resetKey]);
 
   async function openCard(id: number) {
     setSelectedId(id);
@@ -169,11 +208,14 @@ export const ReportCardScreen: React.FC = () => {
     if (!card) return;
     setDownloading(true);
     try {
-      await api.reportCards.downloadPdf(card.id);
-      await new Promise((resolve) => setTimeout(resolve, 800));
-      setToastMessage(`Report Card (${card.term_name}) PDF downloaded successfully!`);
+      const url = api.reportCards.getPdfUrl(card.id);
+      const canOpen = await Linking.canOpenURL(url);
+      if (!canOpen) {
+        throw new Error('Cannot open PDF URL');
+      }
+      await Linking.openURL(url);
     } catch (err: any) {
-      setToastMessage('Failed to download PDF. Please try again.');
+      setToastMessage('Failed to open PDF download. Please try again.');
     } finally {
       setDownloading(false);
     }
@@ -186,7 +228,7 @@ export const ReportCardScreen: React.FC = () => {
       <ToastAlert
         visible={Boolean(toastMessage)}
         message={toastMessage || ''}
-        type="success"
+        type="error"
         floating
         onClose={() => setToastMessage(null)}
       />
@@ -198,6 +240,14 @@ export const ReportCardScreen: React.FC = () => {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={() => fetchCards(true)}
+            colors={['#4F089F']}
+            tintColor="#4F089F"
+          />
+        }
       >
         {/* PageHeader matching web PageHeader component */}
         <View style={styles.pageHeader}>
@@ -221,7 +271,11 @@ export const ReportCardScreen: React.FC = () => {
           ) : null}
         </View>
 
-        {cards.length === 0 ? (
+        {initialLoading && cards.length === 0 ? (
+          <View style={styles.webCard}>
+            <Text style={styles.loadingText}>Loading report…</Text>
+          </View>
+        ) : cards.length === 0 ? (
           <View style={styles.webCard}>
             <Text style={styles.emptyText}>Your report card has not been published yet.</Text>
           </View>

@@ -7,14 +7,11 @@ import {
   Modal,
   TouchableWithoutFeedback,
 } from 'react-native';
-import { Menu, Bell, User, LogOut, X, ArrowRight } from 'lucide-react-native';
+import { Menu, User, LogOut, X } from 'lucide-react-native';
 import { DrawerNavigationProp } from '@react-navigation/drawer';
 import { useNavigation } from '@react-navigation/native';
 import { COLORS, RADIUS, SPACING, FONTS, SHADOWS } from '../../constants/theme';
 import { DrawerParamList } from '../../types/navigation';
-import Card from '../common/Card';
-import ModalSheet from '../modals/ModalSheet';
-import { useNotifications } from '../../context/NotificationContext';
 import { useStudentData } from '../../context/StudentDataContext';
 import { useAuth } from '../../context/AuthContext';
 
@@ -29,38 +26,23 @@ export interface AppHeaderProps {
 export const AppHeader: React.FC<AppHeaderProps> = ({
   title,
   showTitle = false,
-  showNotifications = true,
-  unreadCount,
-  onPressNotifications,
 }) => {
   const navigation = useNavigation<DrawerNavigationProp<DrawerParamList>>();
-  const { unreadCount: globalUnread, markAllAsRead } = useNotifications();
   const { studentProfile } = useStudentData();
   const { logout } = useAuth();
 
-  const [notifVisible, setNotifVisible] = useState(false);
   const [userMenuVisible, setUserMenuVisible] = useState(false);
   const [confirmLogoutVisible, setConfirmLogoutVisible] = useState(false);
-
-  const effectiveUnread = unreadCount !== undefined ? unreadCount : globalUnread;
 
   const initials = studentProfile?.fullName
     ? studentProfile.fullName
         .split(' ')
+        .filter(Boolean)
         .map((n) => n[0])
         .join('')
         .substring(0, 2)
         .toUpperCase()
-    : 'AN';
-
-  const handleOpenNotifications = () => {
-    markAllAsRead();
-    if (onPressNotifications) {
-      onPressNotifications();
-    } else {
-      setNotifVisible(true);
-    }
-  };
+    : '';
 
   const handleNavigateProfile = () => {
     setUserMenuVisible(false);
@@ -97,23 +79,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         </View>
 
         <View style={styles.right}>
-          {/* Notification Bell */}
-          {showNotifications && (
-            <TouchableOpacity
-              onPress={handleOpenNotifications}
-              style={styles.notifBtn}
-              accessibilityLabel="Notifications"
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Bell size={22} color="#475569" />
-              {effectiveUnread > 0 && (
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>{effectiveUnread}</Text>
-                </View>
-              )}
-            </TouchableOpacity>
-          )}
-
           {/* Student Avatar Circle matching Web Topbar UserMenu */}
           <TouchableOpacity
             onPress={() => setUserMenuVisible(true)}
@@ -145,7 +110,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                     {studentProfile?.fullName || 'Student'}
                   </Text>
                   <Text style={styles.userMenuEmail} numberOfLines={1}>
-                    {studentProfile?.email || 'student@learn.kreativaglobal.sch.id'}
+                    {studentProfile?.email || ''}
                   </Text>
                 </View>
 
@@ -224,43 +189,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </View>
         </TouchableWithoutFeedback>
       </Modal>
-
-      {/* Universal Notifications Modal */}
-      <ModalSheet
-        visible={notifVisible}
-        onClose={() => setNotifVisible(false)}
-        title="Notifications"
-      >
-        <Card style={styles.notifCardPrimary}>
-          <Text style={styles.notifTitlePrimary}>New Announcement</Text>
-          <Text style={styles.notifDescPrimary}>
-            Library Extended Hours published by Mr. Daniel Hartono.
-          </Text>
-          <Text style={styles.notifDatePrimary}>Jul 18, 2026</Text>
-        </Card>
-
-        <Card style={styles.notifCardStandard}>
-          <Text style={styles.notifTitleStandard}>
-            Term 1 Academic Year 2026/2027 Started
-          </Text>
-          <Text style={styles.notifDescStandard}>
-            Check your course schedules and daily habits.
-          </Text>
-          <Text style={styles.notifDateStandard}>Jul 14, 2026</Text>
-        </Card>
-
-        <TouchableOpacity
-          style={styles.viewAllAnnouncementsBtn}
-          onPress={() => {
-            setNotifVisible(false);
-            (navigation as any).navigate('MainTabs', { screen: 'AnnouncementsTab' });
-          }}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.viewAllAnnouncementsText}>View All Announcements</Text>
-          <ArrowRight size={15} color={COLORS.primary} />
-        </TouchableOpacity>
-      </ModalSheet>
     </>
   );
 };

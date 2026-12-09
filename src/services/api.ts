@@ -43,16 +43,6 @@ import {
 } from '../types';
 
 import {
-  STUDENT_PROFILE,
-  ASSIGNMENTS_DATA,
-  QUIZZES_DATA,
-  EXAMS_DATA,
-  GRADES_DATA,
-  MOCK_PUBLISHED_CARDS_SUMMARY,
-  MOCK_PUBLISHED_CARDS_DETAIL,
-} from '../data/mockData';
-
-import {
   getReadingTypeLabel,
   getReadingTypeId,
   getReadingTypeColor,
@@ -229,94 +219,6 @@ function normalizeToDateOnly(val: any): string {
   return str;
 }
 
-// Registered student database records in Kreativa LMS (matched to database core_users & core_students)
-export const REGISTERED_STUDENTS_DB: Record<string, any> = {
-  'alfiyyah@cnt.id': {
-    userId: 5243234,
-    studentId: 5243234,
-    schoolId: 6,
-    email: 'alfiyyah@cnt.id',
-    fullName: 'Fatih',
-    role: 'student',
-    schoolName: 'Kreativa Global High School',
-    className: 'S4 Oxford',
-    house: null,
-    studentCode: '5243234',
-  },
-  'nralfiyyahrach@gmail.com': {
-    userId: 2602,
-    studentId: 2602,
-    schoolId: 6,
-    email: 'nralfiyyahrach@gmail.com',
-    fullName: 'Alfiyyah Nur Rachmania',
-    role: 'student',
-    schoolName: 'Kreativa Global School',
-    className: 'Grade 7-A (Cambridge Lower Secondary)',
-    house: null,
-    studentCode: 'KGS-2602',
-  },
-  'irvanadrian151@gmail.com': {
-    userId: 2602,
-    studentId: 2602,
-    schoolId: 6,
-    email: 'irvanadrian151@gmail.com',
-    fullName: 'Zahra Milyazka Fakhirah',
-    role: 'student',
-    schoolName: 'Kreativa Global High School',
-    className: 'Secondary 4 - S4 A',
-    house: null,
-    studentCode: 'KGH-2602',
-  },
-  'erwin.selamet@indonesiajuara.id': {
-    userId: 2597,
-    studentId: 2597,
-    schoolId: 6,
-    email: 'erwin.selamet@indonesiajuara.id',
-    fullName: 'Radithya Baihaqi',
-    role: 'student',
-    schoolName: 'Kreativa Global High School',
-    className: 'Secondary 4 - S4 A',
-    house: null,
-    studentCode: 'KGH-2597',
-  },
-  'tania@cnt.id': {
-    userId: 2568,
-    studentId: 2568,
-    schoolId: 2,
-    email: 'tania@cnt.id',
-    fullName: 'Raline Hagyahazna Rahmani',
-    role: 'student',
-    schoolName: 'Kreativa Global School',
-    className: 'Grade 7-A',
-    house: null,
-    studentCode: 'KGS-2568',
-  },
-  'fatih@learn.kreativaglobal.sch.id': {
-    userId: 2602,
-    studentId: 2602,
-    schoolId: 6,
-    email: 'fatih@learn.kreativaglobal.sch.id',
-    fullName: 'Fatih Alamsyah',
-    role: 'student',
-    schoolName: 'Kreativa Global School',
-    className: 'Grade 7-A (Cambridge Lower Secondary)',
-    house: null,
-    studentCode: '0089217364',
-  },
-  'fatih.alamsyah@learn.kreativaglobal.sch.id': {
-    userId: 2602,
-    studentId: 2602,
-    schoolId: 6,
-    email: 'fatih.alamsyah@learn.kreativaglobal.sch.id',
-    fullName: 'Fatih Alamsyah',
-    role: 'student',
-    schoolName: 'Kreativa Global School',
-    className: 'Grade 7-A (Cambridge Lower Secondary)',
-    house: null,
-    studentCode: '0089217364',
-  },
-};
-
 export const api = {
   // ==========================================
   // 1. AUTH (GOOGLE_SSO.md)
@@ -324,26 +226,6 @@ export const api = {
   auth: {
     // POST {{baseUrl}}/api/auth/login or /api/mobile/auth/google
     loginWithGoogle: async (tokenOrPayload?: any) => {
-      // 1. Support emulator test simulations
-      if (tokenOrPayload?.simulate === 'unregistered' || tokenOrPayload === 'simulate_unregistered') {
-        console.log('[Simulation] Simulating unregistered account (403)');
-        throw new ApiError(
-          'Your account is not registered. Please contact your school administrator to get access.',
-          403,
-          'ACCOUNT_NOT_REGISTERED'
-        );
-      }
-
-      if (tokenOrPayload?.simulate === 'non_student' || tokenOrPayload === 'simulate_non_student') {
-        console.log('[Simulation] Simulating non-student account (403)');
-        throw new ApiError(
-          'This app is only accessible for registered student accounts.',
-          403,
-          'NOT_A_STUDENT'
-        );
-      }
-
-      const email = typeof tokenOrPayload === 'object' ? tokenOrPayload?.email?.trim().toLowerCase() : undefined;
       const accessToken =
         typeof tokenOrPayload === 'string'
           ? tokenOrPayload
@@ -353,175 +235,101 @@ export const api = {
           ? tokenOrPayload?.idToken
           : undefined;
 
-      // 2. If real Google tokens are present, call live backend API
-      if (accessToken || idToken) {
-        console.log('[Auth] Requesting authentication from backend API...');
-        try {
-          const liveRes = await requestApi<any>('/api/auth/login', 'POST', {
-            accessToken: accessToken || undefined,
-            idToken: idToken || undefined,
-          });
-
-          if (liveRes?.accessToken || liveRes?.token) {
-            const jwt = liveRes.accessToken || liveRes.token;
-            setAuthToken(jwt);
-            return {
-              tokenType: liveRes.tokenType || 'Bearer',
-              accessToken: jwt,
-              token: jwt,
-              expiresIn: liveRes.expiresIn || 2592000,
-              studentId: liveRes.studentId || liveRes.user?.studentId || STUDENT_PROFILE.studentId,
-              userId: liveRes.userId || liveRes.user?.userId || STUDENT_PROFILE.userId,
-              schoolId: liveRes.schoolId || liveRes.user?.schoolId || STUDENT_PROFILE.schoolId,
-              user: {
-                userId: liveRes.userId || liveRes.user?.userId || STUDENT_PROFILE.userId,
-                studentId: liveRes.studentId || liveRes.user?.studentId || STUDENT_PROFILE.studentId,
-                schoolId: liveRes.schoolId || liveRes.user?.schoolId || STUDENT_PROFILE.schoolId,
-                email: liveRes.user?.email || STUDENT_PROFILE.email,
-                fullName: liveRes.user?.fullName || liveRes.user?.name || STUDENT_PROFILE.fullName,
-                role: (liveRes.user?.role || 'student') as 'student',
-              },
-            };
-          }
-        } catch (err: any) {
-          if (err instanceof ApiError) {
-            if (
-              err.status === 403 &&
-              (err.code === 'ACCOUNT_NOT_REGISTERED' ||
-                err.message.toLowerCase().includes('not registered'))
-            ) {
-              throw new ApiError(
-                'Your account is not registered. Please contact your school administrator to get access.',
-                403,
-                'ACCOUNT_NOT_REGISTERED'
-              );
-            }
-            if (err.status === 403 && err.message.toLowerCase().includes('student')) {
-              throw new ApiError(
-                'This app is only accessible for registered student accounts.',
-                403,
-                'NOT_A_STUDENT'
-              );
-            }
-            throw err;
-          }
-          throw new ApiError(
-            'Unable to connect to LMS server. Please check your internet connection.',
-            503
-          );
-        }
+      if (!accessToken && !idToken) {
+        throw new ApiError('Google authentication token is required.', 401, 'UNAUTHORIZED');
       }
 
-      // 3. Validate Google Account Email against Database
-      if (email) {
-        console.log(`[Auth Check] Validating account email: "${email}"`);
+      console.log('[Auth] Requesting authentication from backend API...');
+      try {
+        const liveRes = await requestApi<any>('/api/auth/login', 'POST', {
+          accessToken: accessToken || undefined,
+          idToken: idToken || undefined,
+        });
 
-        // Check if teacher/non-student account
-        if (email.includes('teacher') || email.includes('admin') || email.includes('staff')) {
-          console.log(`[Auth Check] Account "${email}" is not a student account (403)`);
-          throw new ApiError(
-            'This app is only accessible for registered student accounts.',
-            403,
-            'NOT_A_STUDENT'
-          );
+        if (liveRes?.accessToken || liveRes?.token) {
+          const jwt = liveRes.accessToken || liveRes.token;
+          setAuthToken(jwt);
+          return {
+            tokenType: liveRes.tokenType || 'Bearer',
+            accessToken: jwt,
+            token: jwt,
+            expiresIn: liveRes.expiresIn || 2592000,
+            studentId: liveRes.studentId || liveRes.user?.studentId || 0,
+            userId: liveRes.userId || liveRes.user?.userId || 0,
+            schoolId: liveRes.schoolId || liveRes.user?.schoolId || 0,
+            user: {
+              userId: liveRes.userId || liveRes.user?.userId || 0,
+              studentId: liveRes.studentId || liveRes.user?.studentId || 0,
+              schoolId: liveRes.schoolId || liveRes.user?.schoolId || 0,
+              email: liveRes.user?.email || '',
+              fullName: liveRes.user?.fullName || liveRes.user?.name || '',
+              role: (liveRes.user?.role || 'student') as 'student',
+            },
+          };
         }
-
-        // Check if account exists in database core_users
-        const matchedStudent = REGISTERED_STUDENTS_DB[email];
-        if (!matchedStudent) {
-          console.log(`[Auth Check] Account "${email}" not found in database (403)`);
-          // Account is NOT registered in the database!
-          throw new ApiError(
-            'Your account is not registered. Please contact your school administrator to get access.',
-            403,
-            'ACCOUNT_NOT_REGISTERED'
-          );
+        throw new ApiError('Invalid authentication response from server.', 401);
+      } catch (err: any) {
+        if (err instanceof ApiError) {
+          if (
+            err.status === 403 &&
+            (err.code === 'ACCOUNT_NOT_REGISTERED' ||
+              err.message.toLowerCase().includes('not registered'))
+          ) {
+            throw new ApiError(
+              'Your account is not registered. Please contact your school administrator to get access.',
+              403,
+              'ACCOUNT_NOT_REGISTERED'
+            );
+          }
+          if (err.status === 403 && err.message.toLowerCase().includes('student')) {
+            throw new ApiError(
+              'This app is only accessible for registered student accounts.',
+              403,
+              'NOT_A_STUDENT'
+            );
+          }
+          throw err;
         }
-
-        console.log(`[Auth Check] Account "${email}" verified successfully (Student ID: ${matchedStudent.studentId})`);
-        const mockJwt = 'jwt_' + matchedStudent.userId + '_' + Date.now();
-        setAuthToken(mockJwt);
-        return {
-          tokenType: 'Bearer',
-          accessToken: mockJwt,
-          token: mockJwt,
-          expiresIn: 2592000,
-          studentId: matchedStudent.studentId,
-          userId: matchedStudent.userId,
-          schoolId: matchedStudent.schoolId,
-          user: { ...matchedStudent },
-        };
+        throw new ApiError(
+          'Unable to connect to LMS server. Please check your internet connection.',
+          503
+        );
       }
-
-      // 4. Default Student Login (Registered Student in Database: Fatih Alamsyah)
-      const defaultStudent = REGISTERED_STUDENTS_DB['fatih@learn.kreativaglobal.sch.id'];
-      const defaultJwt = 'jwt_' + defaultStudent.userId + '_' + Date.now();
-      setAuthToken(defaultJwt);
-      console.log(`[Auth Success] Signed in as student: "${defaultStudent.fullName}" (${defaultStudent.email})`);
-      return {
-        tokenType: 'Bearer',
-        accessToken: defaultJwt,
-        token: defaultJwt,
-        expiresIn: 2592000,
-        studentId: defaultStudent.studentId,
-        userId: defaultStudent.userId,
-        schoolId: defaultStudent.schoolId,
-        user: { ...defaultStudent },
-      };
     },
 
     // GET {{baseUrl}}/api/auth/me
     getMe: async (): Promise<any> => {
-      return requestApi<any>('/api/auth/me', 'GET', undefined, { ...STUDENT_PROFILE });
+      return requestApi<any>('/api/auth/me', 'GET');
     },
 
     // GET {{baseUrl}}/api/mobile/auth/me
     getMeMobile: async (): Promise<any> => {
-      return requestApi<any>('/api/mobile/auth/me', 'GET', undefined, { ...STUDENT_PROFILE });
+      return requestApi<any>('/api/mobile/auth/me', 'GET');
     },
 
     // POST {{baseUrl}}/api/auth/logout
     logout: async () => {
-      return requestApi('/api/auth/logout', 'POST', undefined, { success: true });
+      return requestApi('/api/auth/logout', 'POST');
     },
 
     // GET {{baseUrl}}/api/auth/session (NextAuth session)
     getSession: async () => {
-      return requestApi('/api/auth/session', 'GET', undefined, {
-        user: {
-          name: STUDENT_PROFILE.fullName,
-          email: STUDENT_PROFILE.email,
-          role: 'student',
-        },
-        expires: new Date(Date.now() + 2592000 * 1000).toISOString(),
-      });
+      return requestApi('/api/auth/session', 'GET');
     },
 
     // GET {{baseUrl}}/api/auth/csrf
     getCsrf: async () => {
-      return requestApi('/api/auth/csrf', 'GET', undefined, { csrfToken: 'mock_csrf_token_' + Date.now() });
+      return requestApi('/api/auth/csrf', 'GET');
     },
 
     // GET {{baseUrl}}/api/auth/providers
     getProviders: async () => {
-      return requestApi('/api/auth/providers', 'GET', undefined, {
-        google: {
-          id: 'google',
-          name: 'Google',
-          type: 'oauth',
-          signinUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
-          callbackUrl: 'https://learn.kreativaglobal.sch.id/api/auth/callback/google',
-        },
-      });
+      return requestApi('/api/auth/providers', 'GET');
     },
 
     // GET {{baseUrl}}/api/auth/impersonate?token={{impersonateToken}}
     impersonate: async (token: string) => {
-      return requestApi(`/api/auth/impersonate?token=${encodeURIComponent(token)}`, 'GET', undefined, {
-        success: true,
-        accessToken: 'mock_impersonate_jwt_' + token,
-        studentId: STUDENT_PROFILE.studentId,
-      });
+      return requestApi(`/api/auth/impersonate?token=${encodeURIComponent(token)}`, 'GET');
     },
   },
 
@@ -565,18 +373,7 @@ export const api = {
 
     // GET {{baseUrl}}/api/academic-year
     getAcademicYear: async () => {
-      return requestApi(
-        '/api/academic-year',
-        'GET',
-        undefined,
-        {
-          academicYearId: 7,
-          name: 'Academic Year 7 2026/2027',
-          termId: 1,
-          termName: 'Term 1',
-          isCurrent: true,
-        }
-      );
+      return requestApi('/api/academic-year', 'GET');
     },
   },
 
@@ -1009,12 +806,11 @@ export const api = {
 
     // GET {{baseUrl}}/api/calendar?start={{calendarStart}}&end={{calendarEnd}}
     getCalendar: async (start?: string, end?: string) => {
-      return requestApi<any[]>(
-        `/api/calendar?start=${encodeURIComponent(start || '2026-09-01')}&end=${encodeURIComponent(end || '2026-10-01')}`,
-        'GET',
-        undefined,
-        []
-      );
+      const params: string[] = [];
+      if (start) params.push(`start=${encodeURIComponent(start)}`);
+      if (end) params.push(`end=${encodeURIComponent(end)}`);
+      const query = params.length > 0 ? `?${params.join('&')}` : '';
+      return requestApi<any[]>(`/api/calendar${query}`, 'GET', undefined, []);
     },
   },
 
@@ -1239,43 +1035,50 @@ export const api = {
   exams: {
     // GET {{baseUrl}}/api/exams
     list: async (): Promise<ExamItem[]> => {
-      return requestApi<ExamItem[]>('/api/exams', 'GET', undefined, [...EXAMS_DATA]);
+      const raw = await requestApi<any[]>('/api/exams', 'GET');
+      if (!Array.isArray(raw)) return [];
+      return raw.map((e: any) => ({
+        id: e.id,
+        course_id: e.course_id != null ? Number(e.course_id) : undefined,
+        title: e.title || 'Untitled Exam',
+        course_name: e.course_name || e.course || '',
+        exam_type: e.exam_type ?? e.type ?? null,
+        scheduled_date: e.scheduled_date ?? e.date ?? null,
+        start_time: e.start_time ?? null,
+        end_time: e.end_time ?? null,
+        duration_mins: e.duration_mins != null ? Number(e.duration_mins) : null,
+        duration_minutes:
+          e.duration_minutes != null
+            ? Number(e.duration_minutes)
+            : e.duration_mins != null
+            ? Number(e.duration_mins)
+            : null,
+        question_count: e.question_count ?? null,
+        attempt_status: e.attempt_status ?? null,
+        attempt_score: e.attempt_score ?? null,
+        max_score: e.max_score ?? null,
+        status: e.status ?? null,
+      }));
     },
 
     // GET {{baseUrl}}/api/exams/{{examId}}
-    getExam: async (examId: string | number): Promise<ExamItem> => {
-      const found = EXAMS_DATA.find((e) => String(e.id) === String(examId));
-      return requestApi<ExamItem>(`/api/exams/${examId}`, 'GET', undefined, found || EXAMS_DATA[0]);
+    getExam: async (examId: string | number): Promise<any> => {
+      return requestApi<any>(`/api/exams/${examId}`, 'GET');
     },
 
     // POST {{baseUrl}}/api/exams/{{examId}}/start
     start: async (examId: string | number) => {
-      return requestApi(`/api/exams/${examId}/start`, 'POST', undefined, {
-        attemptId: 1,
-        examId,
-        startedAt: new Date().toISOString(),
-      });
+      return requestApi(`/api/exams/${examId}/start`, 'POST');
     },
 
     // POST {{baseUrl}}/api/exams/{{examId}}/answer
-    answer: async (examId: string | number, payload: { attemptId: number; questionId: number; selectedOptionIds?: string }) => {
-      return requestApi(`/api/exams/${examId}/answer`, 'POST', payload, {
-        success: true,
-        examId,
-        ...payload,
-      });
+    answer: async (examId: string | number, payload: { attemptId: number; questionId: number; selectedOptionIds?: string | number[]; answerText?: string; answerNumeric?: number }) => {
+      return requestApi(`/api/exams/${examId}/answer`, 'POST', payload);
     },
 
     // POST {{baseUrl}}/api/exams/{{examId}}/submit
-    submit: async (examId: string | number, payload: { attemptId: number; score?: number; timeSpent?: number }) => {
-      return requestApi(`/api/exams/${examId}/submit`, 'POST', payload, {
-        success: true,
-        examId,
-        attemptId: payload.attemptId,
-        score: payload.score || 85,
-        timeSpent: payload.timeSpent || 180,
-        status: 'completed',
-      });
+    submit: async (examId: string | number, payload: { attemptId: number; score?: number; timeSpent?: number; answers?: any[] }) => {
+      return requestApi(`/api/exams/${examId}/submit`, 'POST', payload);
     },
   },
 
@@ -1285,17 +1088,12 @@ export const api = {
   scores: {
     // GET {{baseUrl}}/api/scores
     getGrades: async (): Promise<SubjectGrade[]> => {
-      return requestApi<SubjectGrade[]>('/api/scores', 'GET', undefined, [...GRADES_DATA]);
+      return requestApi<SubjectGrade[]>('/api/scores', 'GET', undefined, []);
     },
 
     // GET {{baseUrl}}/api/scores/{{courseId}}
     getScoreByCourse: async (courseId: number): Promise<SubjectGrade | undefined> => {
-      return requestApi<SubjectGrade | undefined>(
-        `/api/scores/${courseId}`,
-        'GET',
-        undefined,
-        GRADES_DATA.find((g) => String(g.id) === String(courseId))
-      );
+      return requestApi<SubjectGrade | undefined>(`/api/scores/${courseId}`, 'GET');
     },
   },
 
@@ -1305,40 +1103,28 @@ export const api = {
   reportCards: {
     // GET {{baseUrl}}/api/student/report-cards
     list: async (): Promise<PublishedCardSummary[]> => {
-      try {
-        const res = await requestApi<{ cards: PublishedCardSummary[] }>(
-          '/api/student/report-cards',
-          'GET',
-          undefined,
-          { cards: MOCK_PUBLISHED_CARDS_SUMMARY }
-        );
-        return res?.cards ?? MOCK_PUBLISHED_CARDS_SUMMARY;
-      } catch {
-        return MOCK_PUBLISHED_CARDS_SUMMARY;
-      }
+      const res = await requestApi<{ cards?: PublishedCardSummary[] } | PublishedCardSummary[]>(
+        '/api/student/report-cards',
+        'GET'
+      );
+      if (Array.isArray(res)) return res;
+      return Array.isArray(res?.cards) ? res.cards : [];
     },
 
     // GET {{baseUrl}}/api/student/report-cards/{{reportCardId}}
     getReportCard: async (reportCardId: number): Promise<PublishedCard | null> => {
-      const fallback = MOCK_PUBLISHED_CARDS_DETAIL[reportCardId] ?? MOCK_PUBLISHED_CARDS_DETAIL[1];
-      try {
-        const res = await requestApi<PublishedCard>(
-          `/api/student/report-cards/${reportCardId}`,
-          'GET',
-          undefined,
-          fallback
-        );
-        return res ?? fallback;
-      } catch {
-        return fallback;
-      }
+      const res = await requestApi<{ card?: PublishedCard } | PublishedCard>(
+        `/api/student/report-cards/${reportCardId}`,
+        'GET'
+      );
+      if (!res) return null;
+      if ('card' in res && res.card) return res.card;
+      return res as PublishedCard;
     },
 
     // GET {{baseUrl}}/api/student/report-cards/{{reportCardId}}/pdf
-    downloadPdf: async (reportCardId: number) => {
-      return {
-        downloadUrl: `https://learn.kreativaglobal.sch.id/api/student/report-cards/${reportCardId}/pdf?download=1`,
-      };
+    getPdfUrl: (reportCardId: number): string => {
+      return `${API_BASE_URL}/api/student/report-cards/${reportCardId}/pdf?download=1`;
     },
   },
 
@@ -1348,26 +1134,14 @@ export const api = {
   forums: {
     // GET {{baseUrl}}/api/forums
     list: async () => {
-      return [
-        {
-          id: 1,
-          forumId: 1,
-          title: 'Term 1 Collaborative Inquiry Board',
-          course: 'Civic Education/History IGCSE',
-          author: 'Mr. David Wilson',
-          repliesCount: 6,
-          lastActivity: '2 hours ago',
-        },
-      ];
+      return requestApi<any[]>('/api/forums', 'GET', undefined, []);
     },
 
     // GET {{baseUrl}}/api/forums/{{forumId}}
     getForum: async (forumId: number) => {
       return requestApi<{ forum: any; posts: any[] }>(
         `/api/forums/${forumId}`,
-        'GET',
-        undefined,
-        { forum: { id: forumId, title: 'Discussion', forum_type: 'general' }, posts: [] }
+        'GET'
       );
     },
 
@@ -1380,8 +1154,7 @@ export const api = {
           forumId,
           content: content.trim(),
           ...(parentPostId != null ? { parentPostId } : {}),
-        },
-        { id: Date.now(), forum_id: forumId, content: content.trim(), parent_post_id: parentPostId ?? null }
+        }
       );
     },
   },
@@ -1447,24 +1220,7 @@ export const api = {
   resources: {
     // GET {{baseUrl}}/api/resources
     list: async () => {
-      return requestApi<any[]>('/api/resources', 'GET', undefined, [
-        {
-          id: 1,
-          title: 'Cambridge IGCSE Curriculum Guide 2026/2027',
-          category: 'Academic Guide',
-          fileType: 'pdf',
-          size: '3.4 MB',
-          url: 'https://learn.kreativaglobal.sch.id/resources/igcse_guide.pdf',
-        },
-        {
-          id: 2,
-          title: 'Student Code of Conduct & Honor Pledge',
-          category: 'School Policy',
-          fileType: 'pdf',
-          size: '1.2 MB',
-          url: 'https://learn.kreativaglobal.sch.id/resources/code_of_conduct.pdf',
-        },
-      ]);
+      return requestApi<any[]>('/api/resources', 'GET', undefined, []);
     },
   },
 
@@ -1478,36 +1234,18 @@ export const api = {
         `/api/notifications?limit=${limit}&offset=${offset}`,
         'GET',
         undefined,
-        [
-          {
-            id: 1,
-            title: 'Assignment Deadline Reminder',
-            message: 'Civic Education Project due November 11, 2026.',
-            read: false,
-            createdAt: '2026-11-01',
-          },
-          {
-            id: 2,
-            title: 'Habit Log Awarded',
-            message: 'Full habit day logged! +2 points awarded.',
-            read: false,
-            createdAt: '2026-10-14',
-          },
-        ]
+        []
       );
     },
 
     // GET {{baseUrl}}/api/notifications/unread-count
     unreadCount: async () => {
-      return requestApi<{ unreadCount: number }>('/api/notifications/unread-count', 'GET', undefined, { unreadCount: 2 });
+      return requestApi<{ unreadCount: number }>('/api/notifications/unread-count', 'GET', undefined, { unreadCount: 0 });
     },
 
     // POST {{baseUrl}}/api/notifications/read
     markRead: async (payload: { notificationId?: number; all?: boolean }) => {
-      return requestApi('/api/notifications/read', 'POST', payload, {
-        success: true,
-        ...payload,
-      });
+      return requestApi('/api/notifications/read', 'POST', payload);
     },
   },
 
@@ -1617,9 +1355,10 @@ export const api = {
   // ==========================================
   habits: {
     // GET {{baseUrl}}/api/student/habits/week?weekStart={{weekStart}}
-    getWeek: async (weekStart: string = '2026-09-07'): Promise<HabitGroup[]> => {
+    getWeek: async (weekStart?: string): Promise<HabitGroup[]> => {
+      const query = weekStart ? `?weekStart=${encodeURIComponent(weekStart)}` : '';
       return requestApi<HabitGroup[]>(
-        `/api/student/habits/week?weekStart=${encodeURIComponent(weekStart)}`,
+        `/api/student/habits/week${query}`,
         'GET',
         undefined,
         []
@@ -1890,10 +1629,10 @@ export const api = {
         'GET',
         undefined,
         {
-          total: STUDENT_PROFILE.points,
-          discipline: STUDENT_PROFILE.disciplinePts,
-          literacy: STUDENT_PROFILE.literacyPts,
-          habits: STUDENT_PROFILE.habitsPts,
+          total: 0,
+          discipline: 0,
+          literacy: 0,
+          habits: 0,
           houseName: null,
           className: null,
           schoolLevel: 'high_school_igcse',
@@ -2011,38 +1750,27 @@ export const api = {
   upload: {
     // POST {{baseUrl}}/api/upload
     uploadFile: async (formData: FormData): Promise<{ url: string; fileName?: string; size?: number; mimeType?: string }> => {
-      try {
-        const token = getAuthToken();
-        const headers: Record<string, string> = {
-          Accept: 'application/json',
-        };
-        if (token) {
-          headers['Authorization'] = `Bearer ${token}`;
-        }
-
-        const res = await fetch(`${API_BASE_URL}/api/upload`, {
-          method: 'POST',
-          headers,
-          credentials: 'include',
-          body: formData,
-        });
-
-        if (res.ok) {
-          const json = await res.json();
-          return json;
-        }
-
-        const errJson = await res.json().catch(() => null);
-        throw new Error(errJson?.error || 'Upload failed');
-      } catch (err: any) {
-        console.warn('[API Upload Fallback] Upload error:', err?.message || err);
-        return {
-          url: 'https://learn.kreativaglobal.sch.id/uploads/submission_solution.pdf',
-          fileName: 'submission_solution.pdf',
-          size: 1843200,
-          mimeType: 'application/pdf',
-        };
+      const token = getAuthToken();
+      const headers: Record<string, string> = {
+        Accept: 'application/json',
+      };
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
       }
+
+      const res = await fetch(`${API_BASE_URL}/api/upload`, {
+        method: 'POST',
+        headers,
+        credentials: 'include',
+        body: formData,
+      });
+
+      if (res.ok) {
+        return res.json();
+      }
+
+      const errJson = await res.json().catch(() => null);
+      throw new ApiError(errJson?.error || 'Upload failed', res.status);
     },
   },
 

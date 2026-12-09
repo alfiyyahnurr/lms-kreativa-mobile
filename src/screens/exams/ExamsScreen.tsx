@@ -1,43 +1,150 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  RefreshControl,
+  ActivityIndicator,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect, useRoute } from '@react-navigation/native';
-import { useStudentData } from '../../context/StudentDataContext';
 import { ExamItem } from '../../types';
+import { api, getAuthEpoch } from '../../services/api';
+import { storage } from '../../services/storage';
 import AppHeader from '../../components/navigation/AppHeader';
 import ErrorState from '../../components/feedback/ErrorState';
 import EmptyState from '../../components/feedback/EmptyState';
 import { FONTS, SHADOWS, COLORS } from '../../constants/theme';
-import Badge from '../../components/common/Badge';
-import QuizTakingScreen from '../quizzes/QuizTakingScreen';
+import Badge, { BadgeColor } from '../../components/common/Badge';
 import ViewToggle from '../../components/common/ViewToggle';
 import DataTable, { TableColumn } from '../../components/common/DataTable';
 import { useViewPreference } from '../../hooks/useViewPreference';
 
+function getTypeBadgeColor(examType?: string | null): BadgeColor {
+  switch (examType) {
+    case 'midterm':
+      return 'purple';
+    case 'final':
+      return 'red';
+    case 'practice_exam':
+      return 'teal';
+    default:
+      return 'gray';
+  }
+}
+
+function getStatusBadgeColor(attemptStatus?: string | null): BadgeColor {
+  if (attemptStatus === 'completed') return 'green';
+  if (attemptStatus) return 'blue';
+  return 'orange';
+}
+
+function formatExamDate(dateStr?: string | null): string | null {
+  if (!dateStr) return null;
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return String(dateStr);
+    return d.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+  } catch {
+    return String(dateStr);
+  }
+}
+
 export const ExamsScreen: React.FC = () => {
-  const { exams, isRefreshing, isError, errorMessage, refreshAllData } = useStudentData();
+  const [exams, setExams] = useState<ExamItem[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+  const [isError, setIsError] = useState<boolean>(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
-  const [activeExam, setActiveExam] = useState<ExamItem | null>(null);
   const [view, setView] = useViewPreference('exams');
   const scrollRef = useRef<any>(null);
+  const isFetchingRef = useRef<boolean>(false);
+
+  // Instant SWR Cache-First Hydration
+  useEffect(() => {
+    let isMounted = true;
+    async function hydrateCache() {
+      try {
+        const ownerKey = await storage.getCacheOwnerKey();
+        if (!ownerKey) return;
+        const cached = await storage.getCache<ExamItem[]>(`kreativa_cache_exams_${ownerKey}`);
+        if (cached && Array.isArray(cached) && isMounted) {
+          setExams(cached);
+          setIsLoading(false);
+        }
+      } catch (e) {
+        console.warn('[Exams Cache Hydration Warning]', e);
+      }
+    }
+    hydrateCache();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const fetchExams = useCallback(async (isRefresh = false) => {
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
+    const reqEpoch = getAuthEpoch();
+
+    try {
+      if (isRefresh) {
+        setIsRefreshing(true);
+      } else {
+        setIsLoading((prev) => (exams.length === 0 ? true : prev));
+      }
+      setIsError(false);
+      setErrorMessage(null);
+
+      const data = await api.exams.list();
+      if (getAuthEpoch() !== reqEpoch) return;
+      setExams(data);
+
+      void (async () => {
+        try {
+          if (getAuthEpoch() !== reqEpoch) return;
+          const ownerKey = await storage.getCacheOwnerKey();
+          if (ownerKey && getAuthEpoch() === reqEpoch) {
+            await storage.setCache(`kreativa_cache_exams_${ownerKey}`, data);
+          }
+        } catch {
+          // ignore cache write error
+        }
+      })();
+    } catch (err: any) {
+      if (getAuthEpoch() !== reqEpoch) return;
+      console.warn('[Exams Fetch Error]', err?.message || err);
+      setIsError(true);
+      setErrorMessage(err?.message || 'Unable to sync exam schedule with server.');
+    } finally {
+      isFetchingRef.current = false;
+      if (getAuthEpoch() === reqEpoch) {
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
+    }
+  }, [exams.length]);
 
   useFocusEffect(
     useCallback(() => {
-      if (!route.params?.isDetail) {
-        setActiveExam(null);
-      }
+      fetchExams(false);
       scrollRef.current?.scrollTo({ y: 0, animated: false });
       return () => {
-        setActiveExam(null);
         scrollRef.current?.scrollTo({ y: 0, animated: false });
       };
-    }, [route.params?.isDetail])
+    }, [fetchExams])
   );
 
   useEffect(() => {
     const unsubscribe = navigation?.addListener?.('tabPress', () => {
-      setActiveExam(null);
       scrollRef.current?.scrollTo({ y: 0, animated: false });
     });
     return unsubscribe;
@@ -45,27 +152,91 @@ export const ExamsScreen: React.FC = () => {
 
   useEffect(() => {
     if (route.params?.resetKey) {
-      setActiveExam(null);
       scrollRef.current?.scrollTo({ y: 0, animated: false });
     }
   }, [route.params?.resetKey]);
 
-  if (activeExam) {
-    return (
-      <QuizTakingScreen
-        quiz={{
-          id: Number(activeExam.id) || 1,
-          title: activeExam.course,
-          course: activeExam.course,
-          duration: '60 min',
-          questions: 5,
-          score: '—',
-          status: 'in progress',
-        }}
-        onBack={() => setActiveExam(null)}
-      />
-    );
-  }
+  const tableColumns: TableColumn<ExamItem>[] = [
+    {
+      key: 'title',
+      header: 'Title',
+      width: 180,
+      render: (e) => (
+        <Text style={{ fontFamily: FONTS.medium, fontSize: 13, color: '#0F172A' }} numberOfLines={2}>
+          {e.title}
+        </Text>
+      ),
+    },
+    {
+      key: 'course_name',
+      header: 'Course',
+      width: 160,
+      render: (e) => (
+        <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: '#475569' }} numberOfLines={2}>
+          {e.course_name || '-'}
+        </Text>
+      ),
+    },
+    {
+      key: 'exam_type',
+      header: 'Type',
+      width: 115,
+      render: (e) =>
+        e.exam_type ? (
+          <Badge color={getTypeBadgeColor(e.exam_type)}>
+            {String(e.exam_type).replace(/_/g, ' ')}
+          </Badge>
+        ) : (
+          <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: '#94A3B8' }}>-</Text>
+        ),
+    },
+    {
+      key: 'scheduled_date',
+      header: 'Date',
+      width: 115,
+      render: (e) => (
+        <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: '#475569' }}>
+          {formatExamDate(e.scheduled_date) || '-'}
+        </Text>
+      ),
+    },
+    {
+      key: 'duration_minutes',
+      header: 'Duration',
+      width: 90,
+      render: (e) => {
+        const mins = e.duration_minutes ?? e.duration_mins;
+        return (
+          <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: '#475569' }}>
+            {mins != null ? `${mins} min` : '-'}
+          </Text>
+        );
+      },
+    },
+    {
+      key: 'attempt_score',
+      header: 'Score',
+      width: 80,
+      render: (e) =>
+        e.attempt_score != null ? (
+          <Text style={{ fontFamily: FONTS.bold, fontSize: 13, color: '#16A34A' }}>
+            {String(e.attempt_score)}
+          </Text>
+        ) : (
+          <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: '#94A3B8' }}>-</Text>
+        ),
+    },
+    {
+      key: 'attempt_status',
+      header: 'Status',
+      width: 110,
+      render: (e) => (
+        <Badge color={getStatusBadgeColor(e.attempt_status)}>
+          {e.attempt_status || 'upcoming'}
+        </Badge>
+      ),
+    },
+  ];
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -81,13 +252,13 @@ export const ExamsScreen: React.FC = () => {
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
-            onRefresh={refreshAllData}
+            onRefresh={() => fetchExams(true)}
             colors={['#4F089F']}
             tintColor="#4F089F"
           />
         }
       >
-        {/* Header Title matching Screenshot 110159 */}
+        {/* Header matching Web PageHeader */}
         <View style={styles.headerBox}>
           <View style={styles.headerTextWrap}>
             <Text style={styles.pageTitle}>Exams</Text>
@@ -96,100 +267,61 @@ export const ExamsScreen: React.FC = () => {
           <ViewToggle view={view} onChange={setView} />
         </View>
 
-        {isError ? (
+        {isLoading && exams.length === 0 ? (
+          <View style={styles.loadingWrap}>
+            <ActivityIndicator size="large" color="#4F089F" />
+          </View>
+        ) : isError && exams.length === 0 ? (
           <ErrorState
             title="Failed to Load Exams"
             subtitle={errorMessage || 'Unable to sync exam schedule with server.'}
-            onRetry={refreshAllData}
+            onRetry={() => fetchExams(true)}
           />
         ) : exams.length === 0 ? (
           <EmptyState message="No exams scheduled." />
         ) : view === 'table' ? (
-          <DataTable
-            columns={[
-              {
-                key: 'course',
-                header: 'Course',
-                width: 180,
-                render: (e) => (
-                  <Text style={{ fontFamily: FONTS.semiBold, fontSize: 13, color: '#0F172A' }} numberOfLines={2}>
-                    {e.course}
-                  </Text>
-                ),
-              },
-              {
-                key: 'type',
-                header: 'Type',
-                width: 95,
-                render: () => <Badge color="purple">Midterm</Badge>,
-              },
-              {
-                key: 'date',
-                header: 'Date',
-                width: 110,
-                render: (e) => (
-                  <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: '#475569' }}>
-                    {e.date || '-'}
-                  </Text>
-                ),
-              },
-              {
-                key: 'time',
-                header: 'Time',
-                width: 95,
-                render: (e) => (
-                  <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: '#475569' }}>
-                    {e.time || '-'}
-                  </Text>
-                ),
-              },
-              {
-                key: 'room',
-                header: 'Room',
-                width: 110,
-                render: (e) => (
-                  <Text style={{ fontFamily: FONTS.regular, fontSize: 13, color: '#475569' }}>
-                    {e.room || 'Main Hall'}
-                  </Text>
-                ),
-              },
-              {
-                key: 'status',
-                header: 'Status',
-                width: 100,
-                render: (e) => <Badge color="orange">{e.status || 'upcoming'}</Badge>,
-              },
-            ] as TableColumn<ExamItem>[]}
-            data={exams}
-            onRowPress={(exam) => setActiveExam(exam)}
-          />
+          <DataTable columns={tableColumns} data={exams} />
         ) : (
           <View style={styles.cardList}>
-            {exams.map((exam) => (
-              <TouchableOpacity
-                key={exam.id}
-                style={styles.examCard}
-                onPress={() => setActiveExam(exam)}
-                activeOpacity={0.8}
-              >
-                <View style={styles.examCardInner}>
-                  <View style={styles.examCardMain}>
-                    <View style={styles.examTitleRow}>
-                      <Text style={styles.examTitle} numberOfLines={1}>
-                        {exam.course}
+            {exams.map((exam) => {
+              const formattedDate = formatExamDate(exam.scheduled_date);
+              const durationMins = exam.duration_minutes ?? exam.duration_mins;
+              const metaParts = [
+                exam.course_name,
+                formattedDate,
+                durationMins != null ? `${durationMins} min` : null,
+              ].filter(Boolean);
+
+              return (
+                <View key={String(exam.id)} style={styles.examCard}>
+                  <View style={styles.examCardInner}>
+                    <View style={styles.examCardMain}>
+                      <View style={styles.examTitleRow}>
+                        <Text style={styles.examTitle} numberOfLines={2}>
+                          {exam.title}
+                        </Text>
+                        {exam.exam_type ? (
+                          <Badge color={getTypeBadgeColor(exam.exam_type)}>
+                            {String(exam.exam_type).replace(/_/g, ' ')}
+                          </Badge>
+                        ) : null}
+                      </View>
+                      <Text style={styles.examSubtitle} numberOfLines={2}>
+                        {metaParts.join(' • ')}
                       </Text>
-                      <Badge color="purple">Midterm</Badge>
                     </View>
-                    <Text style={styles.examSubtitle} numberOfLines={2}>
-                      {exam.date} • {exam.time} • {exam.room || 'Main Hall'}
-                    </Text>
-                  </View>
-                  <View style={styles.examCardRight}>
-                    <Badge color="orange">{exam.status || 'upcoming'}</Badge>
+                    <View style={styles.examCardRight}>
+                      {exam.attempt_score != null ? (
+                        <Text style={styles.scoreText}>{String(exam.attempt_score)}</Text>
+                      ) : null}
+                      <Badge color={getStatusBadgeColor(exam.attempt_status)}>
+                        {exam.attempt_status || 'upcoming'}
+                      </Badge>
+                    </View>
                   </View>
                 </View>
-              </TouchableOpacity>
-            ))}
+              );
+            })}
           </View>
         )}
       </ScrollView>
@@ -230,30 +362,23 @@ const styles = StyleSheet.create({
   pageSubtitle: {
     fontSize: 14,
     fontFamily: FONTS.regular,
-    color: '#64748B',
+    color: '#475569',
     marginTop: 4,
   },
-  emptyContainer: {
-    paddingVertical: 120,
+  loadingWrap: {
+    paddingVertical: 64,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  emptyMessageText: {
-    fontSize: 18,
-    fontFamily: FONTS.bold,
-    fontWeight: '700',
-    color: '#0F172A',
-    textAlign: 'center',
-  },
   cardList: {
-    gap: 12,
+    gap: 14,
   },
   examCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    padding: 16,
+    padding: 20,
     ...SHADOWS.sm,
   },
   examCardInner: {
@@ -273,20 +398,27 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   examTitle: {
-    fontFamily: FONTS.titleSemiBold,
-    fontSize: 14.5,
-    fontWeight: '600',
+    fontFamily: FONTS.medium,
+    fontSize: 14,
+    fontWeight: '500',
     color: '#0F172A',
   },
   examSubtitle: {
     fontFamily: FONTS.regular,
-    fontSize: 12.5,
-    color: '#64748B',
+    fontSize: 12,
+    color: '#475569',
     lineHeight: 18,
   },
   examCardRight: {
-    alignItems: 'flex-end',
-    justifyContent: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  scoreText: {
+    fontFamily: FONTS.bold,
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#16A34A',
   },
 });
 
