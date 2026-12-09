@@ -9,6 +9,8 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
+  Keyboard,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft } from 'lucide-react-native';
@@ -44,6 +46,23 @@ export const QuizTakingScreen: React.FC<QuizTakingScreenProps> = ({
   const insets = useSafeAreaInsets();
   const bottomPadding = Math.max(insets.bottom, 16) + 115;
   const scrollRef = useRef<any>(null);
+  const essayInputYRef = useRef<number>(0);
+  const [keyboardHeight, setKeyboardHeight] = useState<number>(0);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, (e: any) => {
+      setKeyboardHeight(e?.endCoordinates?.height || 0);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [quizTitle, setQuizTitle] = useState<string>(quiz.title);
@@ -330,13 +349,18 @@ export const QuizTakingScreen: React.FC<QuizTakingScreenProps> = ({
   const isLast = currentQuestion === questions.length - 1;
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}
+    >
       <ScrollView
         ref={scrollRef}
         style={styles.scroll}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding }]}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding + keyboardHeight }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
       >
         <TouchableOpacity style={styles.backButton} onPress={onBack} activeOpacity={0.7}>
           <ArrowLeft size={16} color="#475569" />
@@ -457,15 +481,29 @@ export const QuizTakingScreen: React.FC<QuizTakingScreenProps> = ({
               })}
             </View>
           ) : (
-            <TextInput
-              style={styles.essayInput}
-              value={textAnswers[q.id] || ''}
-              onChangeText={(txt) => handleTextAnswer(q.id, txt)}
-              placeholder="Tulis jawaban..."
-              placeholderTextColor="#94A3B8"
-              multiline
-              textAlignVertical="top"
-            />
+            <View
+              onLayout={(e) => {
+                essayInputYRef.current = e.nativeEvent.layout.y;
+              }}
+            >
+              <TextInput
+                style={styles.essayInput}
+                value={textAnswers[q.id] || ''}
+                onChangeText={(txt) => handleTextAnswer(q.id, txt)}
+                onFocus={() => {
+                  setTimeout(() => {
+                    scrollRef.current?.scrollTo({
+                      y: Math.max(0, essayInputYRef.current - 120),
+                      animated: true,
+                    });
+                  }, 120);
+                }}
+                placeholder="Tulis jawaban..."
+                placeholderTextColor="#94A3B8"
+                multiline
+                textAlignVertical="top"
+              />
+            </View>
           )}
         </View>
 
@@ -508,7 +546,7 @@ export const QuizTakingScreen: React.FC<QuizTakingScreenProps> = ({
           )}
         </View>
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 };
 
