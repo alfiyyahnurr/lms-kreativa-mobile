@@ -1,16 +1,20 @@
 {
   "expo": {
-    "name": "lms-kreativa-mobile",
+    "name": "Kreativa LMS",
     "slug": "lms-kreativa-mobile",
+    "scheme": "kreativalms",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "id.sch.kreativaglobal.lms",
+      "buildNumber": "1"
     },
     "android": {
       "package": "id.sch.kreativaglobal.lms",
+      "versionCode": 1,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
