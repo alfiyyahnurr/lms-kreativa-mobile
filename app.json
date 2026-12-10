@@ -25,6 +25,15 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "@react-native-google-signin/google-signin",
+      "expo-status-bar"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "8f80b349-36d5-43bc-9e7d-f36edb1b9782"
+      }
     }
   }
 }
