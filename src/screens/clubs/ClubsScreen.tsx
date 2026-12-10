@@ -176,10 +176,7 @@ export const ClubsScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <AppHeader
-        title={selectedClubId ? 'Club Detail' : 'My Clubs'}
-        showTitle
-      />
+      <AppHeader showTitle={false} />
 
       {selectedClubId ? (
         <ClubDetailView

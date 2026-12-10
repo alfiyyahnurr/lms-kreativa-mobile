@@ -143,7 +143,7 @@ export const CalendarScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <AppHeader title="Calendar" showTitle />
+      <AppHeader showTitle={false} />
 
       <ScrollView
         ref={scrollRef}
