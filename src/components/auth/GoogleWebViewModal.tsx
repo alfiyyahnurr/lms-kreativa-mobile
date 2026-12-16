@@ -11,6 +11,7 @@ import {
   StatusBar as RNStatusBar,
 } from 'react-native';
 import { WebView, WebViewNavigation } from 'react-native-webview';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X } from 'lucide-react-native';
 
 const SafeWebView = WebView as unknown as React.ComponentType<any>;
@@ -210,6 +211,9 @@ export const GoogleWebViewModal: React.FC<GoogleWebViewModalProps> = ({
   const authCompletedRef = useRef(false);
   const hasResetGoogleRef = useRef(false);
   const hasInjectedApiRef = useRef(false);
+  const hasForcedSelectAccountRef = useRef(false);
+  const errorRedirectCountRef = useRef(0);
+  const insets = useSafeAreaInsets();
 
   // Force a fresh session on every open
   useEffect(() => {
@@ -217,6 +221,8 @@ export const GoogleWebViewModal: React.FC<GoogleWebViewModalProps> = ({
       authCompletedRef.current = false;
       hasResetGoogleRef.current = false;
       hasInjectedApiRef.current = false;
+      hasForcedSelectAccountRef.current = false;
+      errorRedirectCountRef.current = 0;
       setIsAtGoogle(false);
       setIsConnectingLMS(false);
       setLoading(true);
@@ -232,6 +238,11 @@ export const GoogleWebViewModal: React.FC<GoogleWebViewModalProps> = ({
     const userObj = payload?.user || payload?.profile || payload || {};
     const detailedProfile = payload?.profile || {};
     const rawEmail = (userObj.email || detailedProfile.email || '').toLowerCase().trim();
+
+    if (!rawEmail && !userObj.userId && !userObj.studentId && !detailedProfile.studentId) {
+      onError('Unable to verify your student session. Please try signing in again.');
+      return;
+    }
 
     const resolvedUser = {
       userId: Number(userObj.userId || userObj.id || 0),
@@ -306,7 +317,7 @@ export const GoogleWebViewModal: React.FC<GoogleWebViewModalProps> = ({
       if (!authCompletedRef.current) {
         handleInstantSuccess(null);
       }
-    }, 4500);
+    }, 12000);
   };
 
   // Intercept navigation requests BEFORE the page starts rendering
@@ -318,11 +329,13 @@ export const GoogleWebViewModal: React.FC<GoogleWebViewModalProps> = ({
       setIsAtGoogle(true);
       setIsConnectingLMS(false);
 
-      // Force prompt=select_account if not present so Google ALWAYS displays the account chooser
+      // Force prompt=select_account at most ONCE per modal session on initial OAuth auth URL
       if (
-        (url.includes('/o/oauth2/v2/auth') || url.includes('/signin/oauth')) &&
+        !hasForcedSelectAccountRef.current &&
+        url.includes('/o/oauth2/v2/auth') &&
         !url.includes('prompt=select_account')
       ) {
+        hasForcedSelectAccountRef.current = true;
         const separator = url.includes('?') ? '&' : '?';
         const forcedUrl = `${url}${separator}prompt=select_account`;
         webViewRef.current?.injectJavaScript(`
@@ -362,13 +375,17 @@ export const GoogleWebViewModal: React.FC<GoogleWebViewModalProps> = ({
       }
       return false;
     } else if (url.includes('error=')) {
-      // Transient post-logout OAuth error (e.g. OAuthSignin/OAuthCallback). Auto-recover cleanly without showing error popup
-      if (!authCompletedRef.current) {
-        console.log('[Auth Action] Transient post-logout OAuth error in URL, auto-recovering...');
+      // Transient post-logout OAuth error: auto-recover at most once to prevent infinite loops
+      if (!authCompletedRef.current && errorRedirectCountRef.current < 1) {
+        errorRedirectCountRef.current += 1;
+        console.log('[Auth Action] Transient post-logout OAuth error in URL, auto-recovering once...');
         webViewRef.current?.injectJavaScript(`
           window.location.replace('${LOGIN_URL}');
           true;
         `);
+      } else if (!authCompletedRef.current) {
+        authCompletedRef.current = true;
+        onError('Authentication failed. Please try signing in again.');
       }
       return false;
     }
@@ -411,8 +428,9 @@ export const GoogleWebViewModal: React.FC<GoogleWebViewModalProps> = ({
         }, 600);
       }
     } else if (url.includes('error=')) {
-      if (!authCompletedRef.current) {
-        console.log('[Auth Action] Transient post-logout OAuth error in navigation, auto-recovering...');
+      if (!authCompletedRef.current && errorRedirectCountRef.current < 1) {
+        errorRedirectCountRef.current += 1;
+        console.log('[Auth Action] Transient post-logout OAuth error in navigation, auto-recovering once...');
         webViewRef.current?.injectJavaScript(`
           window.location.replace('${LOGIN_URL}');
           true;
@@ -432,6 +450,11 @@ export const GoogleWebViewModal: React.FC<GoogleWebViewModalProps> = ({
         const profile = payload?.profile || {};
         const userObj = payload?.user || payload || {};
         const rawEmail = (payload?.email || userObj.email || profile.email || '').toLowerCase().trim();
+
+        if (!rawEmail && !userObj.userId && !userObj.studentId && !profile.studentId) {
+          onError('Unable to verify your student session. Please try signing in again.');
+          return;
+        }
 
         const resolvedUser = {
           userId: Number(profile.userId || payload?.userId || userObj.userId || userObj.id || 0),
@@ -468,33 +491,38 @@ export const GoogleWebViewModal: React.FC<GoogleWebViewModalProps> = ({
     }
   };
 
-  const topInset = Platform.OS === 'android' ? (RNStatusBar.currentHeight || 24) : 44;
+  const topInset = Math.max(
+    insets.top,
+    Platform.OS === 'android' ? (RNStatusBar.currentHeight || 24) : 44
+  );
+  const bottomInset = insets.bottom;
   const initialUri = LOGIN_URL;
 
   return (
     <Modal
       visible={visible}
       animationType="slide"
-      transparent={true}
+      transparent={false}
       statusBarTranslucent={true}
       onRequestClose={onClose}
     >
-      {/* Fixed screen-sized container: Cannot shrink or resize on keyboard */}
-      <View style={[styles.fixedContainer, { width: SCREEN_WIDTH, height: SCREEN_HEIGHT }]}>
-        {/* Floating Minimal Close Button in top-right corner */}
-        <TouchableOpacity
-          style={[styles.floatingCloseButton, { top: topInset + 8 }]}
-          onPress={onClose}
-          hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-          activeOpacity={0.7}
-          accessibilityLabel="Close sign-in window"
-        >
-          <X size={20} color="#334155" />
-        </TouchableOpacity>
+      <View style={[styles.fixedContainer, { paddingTop: topInset, paddingBottom: bottomInset }]}>
+        {/* Top bar above WebView so Google's header never clips behind status bar / notch */}
+        <View style={styles.modalTopBar}>
+          <TouchableOpacity
+            style={styles.floatingCloseButton}
+            onPress={onClose}
+            hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
+            activeOpacity={0.7}
+            accessibilityLabel="Close sign-in window"
+          >
+            <X size={20} color="#334155" />
+          </TouchableOpacity>
+        </View>
 
         {/* Loading Indicator Bar when already on Google */}
         {loading && isAtGoogle && (
-          <View style={[styles.loadingContainer, { paddingTop: topInset + 4 }]}>
+          <View style={[styles.loadingContainer, { top: topInset + 44 }]}>
             <ActivityIndicator size="small" color="#4F089F" />
             <Text style={styles.loadingText}>Memuat Google...</Text>
           </View>
@@ -502,7 +530,7 @@ export const GoogleWebViewModal: React.FC<GoogleWebViewModalProps> = ({
 
         {/* Seamless connecting overlay: Shown before Google page loads or when returning from Google to verify profile */}
         {(!isAtGoogle || isConnectingLMS) && (
-          <View style={[styles.connectingOverlay, { width: SCREEN_WIDTH, height: SCREEN_HEIGHT, paddingTop: topInset + 40, zIndex: 100 }]}>
+          <View style={[styles.connectingOverlay, { top: topInset + 44, bottom: bottomInset, left: 0, right: 0, zIndex: 100 }]}>
             <ActivityIndicator size="large" color="#4F089F" />
             <Text style={styles.connectingTitle}>
               {isConnectingLMS ? 'Menghubungkan ke Akun Siswa...' : 'Menghubungkan ke Google...'}
@@ -513,7 +541,7 @@ export const GoogleWebViewModal: React.FC<GoogleWebViewModalProps> = ({
           </View>
         )}
 
-        {/* Locked-Dimension WebView (Cannot scroll, cannot jump down on password input) */}
+        {/* WebView inside safe-area container */}
         {visible && (
           <SafeWebView
             key={`fixed_screen_${sessionKey}`}
@@ -528,21 +556,19 @@ export const GoogleWebViewModal: React.FC<GoogleWebViewModalProps> = ({
             onMessage={handleMessage}
             onLoadStart={() => setLoading(true)}
             onLoadEnd={() => setLoading(false)}
-            // Anti-auto-scroll configurations
-            scrollEnabled={false}
-            nestedScrollEnabled={false}
+            scrollEnabled={true}
+            nestedScrollEnabled={true}
             automaticallyAdjustContentInsets={false}
             contentInsetAdjustmentBehavior="never"
             overScrollMode="never"
             showsVerticalScrollIndicator={false}
             showsHorizontalScrollIndicator={false}
             bounces={false}
-            // Standard session cookies for smooth OAuth handshakes
             sharedCookiesEnabled={true}
             thirdPartyCookiesEnabled={true}
             javaScriptEnabled={true}
             domStorageEnabled={true}
-            style={[styles.fixedWebView, { width: SCREEN_WIDTH, height: SCREEN_HEIGHT, paddingTop: topInset }]}
+            style={styles.fixedWebView}
           />
         )}
       </View>
@@ -552,26 +578,30 @@ export const GoogleWebViewModal: React.FC<GoogleWebViewModalProps> = ({
 
 const styles = StyleSheet.create({
   fixedContainer: {
+    flex: 1,
     backgroundColor: '#FFFFFF',
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    overflow: 'hidden',
+  },
+  modalTopBar: {
+    height: 44,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
   },
   fixedWebView: {
+    flex: 1,
     backgroundColor: '#FFFFFF',
   },
   floatingCloseButton: {
-    position: 'absolute',
-    right: 16,
-    zIndex: 999,
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: 'rgba(0, 0, 0, 0.08)',
+    backgroundColor: 'rgba(0, 0, 0, 0.06)',
     alignItems: 'center',
     justifyContent: 'center',
-    elevation: 6,
   },
   loadingContainer: {
     position: 'absolute',
