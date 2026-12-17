@@ -728,7 +728,13 @@ export const api = {
             description: a.description ?? null,
             instructions: a.instructions ?? null,
             due_date: a.due_date ?? null,
-            dueDate: a.due_date ? String(a.due_date).slice(0, 10) : 'TBD',
+            dueDate: a.due_date
+              ? new Date(a.due_date).toLocaleDateString('en-US', {
+                  month: 'short',
+                  day: 'numeric',
+                  year: 'numeric',
+                })
+              : 'No due date',
             score: a.submission_score != null ? `${a.submission_score}/${a.max_score || 100}` : (a.max_score ? `Max ${a.max_score}` : 'Pending'),
             submission_score: a.submission_score ?? null,
             max_score: Number(a.max_score) || 100,
