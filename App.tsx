@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
-import { Platform, View, ActivityIndicator } from 'react-native';
+import { Platform, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer } from '@react-navigation/native';
 import { useFonts } from 'expo-font';
@@ -20,22 +21,38 @@ import RootNavigator from './src/navigation/RootNavigator';
 import { NotificationProvider } from './src/context/NotificationContext';
 import { StudentDataProvider } from './src/context/StudentDataContext';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
+import AnimatedSplash from './src/components/common/AnimatedSplash';
 
-function AppContent() {
-  const { isAuthenticated, studentUser, sessionVersion } = useAuth();
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
+function AppContent({ fontsLoaded }: { fontsLoaded: boolean }) {
+  const { isAuthenticated, isLoading: isAuthLoading, studentUser, sessionVersion } = useAuth();
+  const appReady = (fontsLoaded || Platform.OS === 'web') && !isAuthLoading;
+
+  useEffect(() => {
+    if (fontsLoaded || Platform.OS === 'web') {
+      SplashScreen.hideAsync().catch(() => {});
+    }
+  }, [fontsLoaded]);
+
   const sessionKey = isAuthenticated
     ? `auth_${studentUser?.studentId || studentUser?.userId || studentUser?.email || 'session'}_v${sessionVersion}`
     : `guest_v${sessionVersion}`;
 
   return (
-    <StudentDataProvider key={sessionKey}>
-      <NotificationProvider key={sessionKey}>
-        <NavigationContainer key={sessionKey}>
-          <StatusBar style="dark" />
-          <RootNavigator />
-        </NavigationContainer>
-      </NotificationProvider>
-    </StudentDataProvider>
+    <View style={{ flex: 1, backgroundColor: '#5001B2' }}>
+      {(fontsLoaded || Platform.OS === 'web') && (
+        <StudentDataProvider key={sessionKey}>
+          <NotificationProvider key={sessionKey}>
+            <NavigationContainer key={sessionKey}>
+              <StatusBar style="dark" />
+              <RootNavigator />
+            </NavigationContainer>
+          </NotificationProvider>
+        </StudentDataProvider>
+      )}
+      <AnimatedSplash isReady={appReady} />
+    </View>
   );
 }
 
@@ -93,18 +110,10 @@ export default function App() {
     }
   }, []);
 
-  if (!fontsLoaded && Platform.OS !== 'web') {
-    return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F8FAFC' }}>
-        <ActivityIndicator size="large" color="#4F089F" />
-      </View>
-    );
-  }
-
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <AppContent />
+        <AppContent fontsLoaded={fontsLoaded} />
       </AuthProvider>
     </SafeAreaProvider>
   );

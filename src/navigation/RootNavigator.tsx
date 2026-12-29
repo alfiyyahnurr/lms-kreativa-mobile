@@ -38,7 +38,7 @@ export const RootNavigator: React.FC = () => {
 const styles = StyleSheet.create({
   loadingContainer: {
     flex: 1,
-    backgroundColor: '#4F089F',
+    backgroundColor: '#5001B2',
     alignItems: 'center',
     justifyContent: 'center',
   },
