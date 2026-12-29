@@ -57,6 +57,14 @@ export const API_BASE_URL = 'https://learn.kreativaglobal.sch.id';
 let activeAuthToken: string | null = null;
 let authEpoch = 0;
 
+type UnauthorizedHandler = () => void;
+let unauthorizedHandler: UnauthorizedHandler | null = null;
+let isHandlingUnauthorized = false;
+
+export const registerUnauthorizedHandler = (handler: UnauthorizedHandler | null) => {
+  unauthorizedHandler = handler;
+};
+
 export const setAuthToken = (token: string | null) => {
   activeAuthToken = token;
 };
@@ -64,6 +72,60 @@ export const setAuthToken = (token: string | null) => {
 export const getAuthToken = () => activeAuthToken;
 
 export const getAuthEpoch = () => authEpoch;
+
+const AUTH_EXEMPT_401_ENDPOINTS = [
+  '/api/auth/login',
+  '/api/auth/logout',
+  '/api/auth/csrf',
+  '/api/auth/providers',
+];
+
+function isAuthExempt401(endpoint: string): boolean {
+  return AUTH_EXEMPT_401_ENDPOINTS.some((p) => endpoint.startsWith(p));
+}
+
+function normalizeNetworkError(err: any): ApiError {
+  if (err instanceof ApiError) return err;
+  const msg = String(err?.message || '').toLowerCase();
+  if (
+    err?.name === 'AbortError' ||
+    msg.includes('sockettimeoutexception') ||
+    msg.includes('timed out') ||
+    msg.includes('timeout')
+  ) {
+    return new ApiError(
+      'Koneksi ke server terlalu lambat. Periksa internet kamu lalu coba lagi.',
+      0,
+      'NETWORK_TIMEOUT'
+    );
+  }
+  if (
+    msg.includes('fetch failed') ||
+    msg.includes('unknownhostexception') ||
+    msg.includes('unable to resolve host') ||
+    msg.includes('no address associated') ||
+    msg.includes('connectexception') ||
+    msg.includes('econnrefused') ||
+    msg.includes('enetunreach') ||
+    msg.includes('network request failed') ||
+    msg.includes('failed to fetch') ||
+    msg.includes('networkerror') ||
+    msg.includes('internet') ||
+    msg.includes('offline') ||
+    err instanceof TypeError
+  ) {
+    return new ApiError(
+      'Tidak ada koneksi internet. Periksa Wi-Fi atau data seluler kamu, lalu coba lagi.',
+      0,
+      'NETWORK_OFFLINE'
+    );
+  }
+  return new ApiError(
+    'Terjadi gangguan koneksi ke server. Silakan coba lagi.',
+    0,
+    'NETWORK_ERROR'
+  );
+}
 
 export class ApiError extends Error {
   status: number;
@@ -119,6 +181,26 @@ export async function requestApi<T>(
       return json as T;
     }
 
+    // Handle expired / invalid session (HTTP 401) globally
+    if (res.status === 401 && !isAuthExempt401(endpoint)) {
+      console.log(`[API Auth 401] ${method} ${endpoint} — Session expired, triggering auto-logout.`);
+      if (!isHandlingUnauthorized && unauthorizedHandler) {
+        isHandlingUnauthorized = true;
+        try {
+          unauthorizedHandler();
+        } finally {
+          setTimeout(() => {
+            isHandlingUnauthorized = false;
+          }, 1500);
+        }
+      }
+      throw new ApiError(
+        'Sesi kamu telah berakhir. Silakan login kembali.',
+        401,
+        'SESSION_EXPIRED'
+      );
+    }
+
     // Attempt to extract structured error response from server
     const errorJson = await res.json().catch(() => null);
     const serverMessage = errorJson?.error || res.statusText || 'Request failed';
@@ -133,13 +215,17 @@ export async function requestApi<T>(
 
     throw new ApiError(serverMessage, res.status, serverCode);
   } catch (err: any) {
+    if (err instanceof ApiError && err.status === 401 && err.code === 'SESSION_EXPIRED') {
+      throw err;
+    }
     if (fallbackData !== undefined) {
       console.log(`[API Fallback] ${method} ${endpoint} unreachable (${err?.message || 'network error'}). Serving fallback data:`);
       console.log('[API Fallback Data]', JSON.stringify(fallbackData, null, 2));
       return fallbackData;
     }
-    console.log(`[API Network Error] ${method} ${endpoint}:`, err?.message || err);
-    throw err;
+    const normalized = normalizeNetworkError(err);
+    console.log(`[API Network Error] ${method} ${endpoint}:`, normalized.message);
+    throw normalized;
   }
 }
 
@@ -153,6 +239,7 @@ let inMemoryLiteracyEntries: LiteracyEntry[] = [];
 export const resetApiClientState = () => {
   activeAuthToken = null;
   inMemoryLiteracyEntries = [];
+  isHandlingUnauthorized = false;
   authEpoch += 1;
 };
 
@@ -339,32 +426,7 @@ export const api = {
   dashboard: {
     // GET {{baseUrl}}/api/dashboard
     getDashboard: async (): Promise<DashboardData> => {
-      return requestApi<DashboardData>(
-        '/api/dashboard',
-        'GET',
-        undefined,
-        {
-          stats: {
-            activeCourses: 0,
-            pendingAssignments: 0,
-            upcomingExams: 0,
-            sessionsThisWeek: 0,
-          },
-          points: {
-            total: 0,
-            discipline: 0,
-            literacy: 0,
-            habits: 0,
-            houseName: '-',
-            houseRank: 0,
-            houseTotal: 0,
-          },
-          upcomingSessions: [],
-          pendingAssignments: [],
-          recentScores: [],
-          announcements: [],
-        }
-      );
+      return requestApi<DashboardData>('/api/dashboard', 'GET');
     },
 
     getStats: async () => {

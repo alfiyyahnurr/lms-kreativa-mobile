@@ -12,6 +12,7 @@ import Card from '../../components/common/Card';
 import StatCard from '../../components/common/StatCard';
 import Badge from '../../components/common/Badge';
 import ErrorState from '../../components/feedback/ErrorState';
+import OfflineBanner from '../../components/feedback/OfflineBanner';
 
 export const DashboardScreen: React.FC = () => {
   const navigation = useNavigation<DrawerNavigationProp<DrawerParamList>>();
@@ -133,14 +134,17 @@ export const DashboardScreen: React.FC = () => {
           <Text style={styles.pageSubtitle}>Welcome back!</Text>
         </View>
 
-        {isError ? (
+        {isError && !dashboardData ? (
           <ErrorState
             title="Failed to Load Dashboard"
-            subtitle={errorMessage || 'Unable to sync dashboard data with server.'}
+            subtitle={errorMessage || 'Tidak ada koneksi internet. Periksa Wi-Fi atau data seluler kamu, lalu coba lagi.'}
             onRetry={refreshAllData}
           />
         ) : (
           <>
+            {isError && dashboardData ? (
+              <OfflineBanner onRetry={refreshAllData} />
+            ) : null}
             {/* 4 Stat Cards Stacked Full Width matching Web LMS */}
         <View style={styles.statStack}>
           <StatCard

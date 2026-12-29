@@ -27,6 +27,15 @@
       "favicon": "./assets/LOGO KREATIVA.png"
     },
     "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/LOGO KREATIVA.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#FFFFFF"
+        }
+      ],
       "@react-native-google-signin/google-signin",
       "expo-status-bar"
     ],

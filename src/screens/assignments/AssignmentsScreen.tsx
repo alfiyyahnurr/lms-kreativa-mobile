@@ -18,6 +18,7 @@ import AppHeader from '../../components/navigation/AppHeader';
 import ToastAlert from '../../components/feedback/ToastAlert';
 import CardSkeleton from '../../components/feedback/CardSkeleton';
 import ErrorState from '../../components/feedback/ErrorState';
+import OfflineBanner from '../../components/feedback/OfflineBanner';
 import EmptyState from '../../components/feedback/EmptyState';
 import { FONTS } from '../../constants/theme';
 import AssignmentDetailView from './AssignmentDetailView';
@@ -253,8 +254,13 @@ export const AssignmentsScreen: React.FC = () => {
             <ViewToggle view={view} onChange={setView} />
           </View>
 
+          {/* Offline Banner when cached data is visible */}
+          {isError && assignments.length > 0 ? (
+            <OfflineBanner onRetry={() => fetchAssignments(true)} />
+          ) : null}
+
           {/* Loading & Error States */}
-          {isLoading && !isRefreshing ? (
+          {isLoading && !isRefreshing && assignments.length === 0 ? (
             <CardSkeleton count={3} variant="assignment" />
           ) : isError && assignments.length === 0 ? (
             <ErrorState

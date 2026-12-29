@@ -150,6 +150,8 @@ export const StudentDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const data = await api.dashboard.getDashboard();
       if (getAuthEpoch() !== reqEpoch) return null;
       if (data) {
+        setIsError(false);
+        setErrorMessage(null);
         setDashboardData(data);
         if (data.points) {
           setStudentProfile((prev) => ({
@@ -177,7 +179,10 @@ export const StudentDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         return data;
       }
     } catch (err: any) {
+      if (getAuthEpoch() !== reqEpoch) return null;
       console.warn('[Dashboard Fetch Warning]', err?.message || err);
+      setIsError(true);
+      setErrorMessage(err?.message || 'Tidak ada koneksi internet. Periksa jaringan kamu lalu coba lagi.');
     } finally {
       isDashboardFetchingRef.current = false;
       if (getAuthEpoch() === reqEpoch) {

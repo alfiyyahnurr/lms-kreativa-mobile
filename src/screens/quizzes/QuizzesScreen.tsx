@@ -18,6 +18,7 @@ import Badge from '../../components/common/Badge';
 import AppHeader from '../../components/navigation/AppHeader';
 import EmptyState from '../../components/feedback/EmptyState';
 import ErrorState from '../../components/feedback/ErrorState';
+import OfflineBanner from '../../components/feedback/OfflineBanner';
 import CardSkeleton from '../../components/feedback/CardSkeleton';
 import QuizReviewView from './QuizReviewView';
 import ViewToggle from '../../components/common/ViewToggle';
@@ -281,6 +282,10 @@ export const QuizzesScreen: React.FC = () => {
           </View>
           <ViewToggle view={view} onChange={setView} />
         </View>
+
+        {isError && quizzes.length > 0 ? (
+          <OfflineBanner onRetry={() => fetchQuizzes(true)} />
+        ) : null}
 
         {isLoading && !isRefreshing && quizzes.length === 0 ? (
           <CardSkeleton count={3} variant="assignment" />

@@ -21,6 +21,7 @@ import CourseDetailView from './CourseDetailView';
 import QuizReviewView from '../quizzes/QuizReviewView';
 import EmptyState from '../../components/feedback/EmptyState';
 import ErrorState from '../../components/feedback/ErrorState';
+import OfflineBanner from '../../components/feedback/OfflineBanner';
 import CardSkeleton from '../../components/feedback/CardSkeleton';
 import ViewToggle from '../../components/common/ViewToggle';
 import DataTable, { TableColumn } from '../../components/common/DataTable';
@@ -444,10 +445,15 @@ export const CoursesScreen: React.FC = () => {
             <ViewToggle view={view} onChange={setView} />
           </View>
 
+          {/* Offline Banner when cached data is visible */}
+          {isError && courses.length > 0 ? (
+            <OfflineBanner onRetry={() => fetchCourses(true)} />
+          ) : null}
+
           {/* Data State Guards */}
           {isCoursesLoading && courses.length === 0 ? (
             <CardSkeleton count={3} variant="course" />
-          ) : isError ? (
+          ) : isError && courses.length === 0 ? (
             <ErrorState
               title="Failed to Load Courses"
               subtitle={errorMessage || undefined}

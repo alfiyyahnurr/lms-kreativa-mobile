@@ -1,6 +1,6 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import storage from '../services/storage';
-import { api, setAuthToken, resetApiClientState } from '../services/api';
+import { api, setAuthToken, resetApiClientState, registerUnauthorizedHandler } from '../services/api';
 import { StudentProfile } from '../types';
 
 export interface AuthContextType {
@@ -10,6 +10,8 @@ export interface AuthContextType {
   studentUser: Partial<StudentProfile> | null;
   hasLoggedOut: boolean;
   sessionVersion: number;
+  sessionMessage: string | null;
+  clearSessionMessage: () => void;
   setHasLoggedOut: (val: boolean) => void;
   loginWithGoogle: (tokenOrPayload?: any) => Promise<any>;
   saveSession: (token: string, profile: Partial<StudentProfile>) => Promise<void>;
@@ -24,6 +26,8 @@ const AuthContext = createContext<AuthContextType>({
   studentUser: null,
   hasLoggedOut: false,
   sessionVersion: 0,
+  sessionMessage: null,
+  clearSessionMessage: () => {},
   setHasLoggedOut: () => {},
   loginWithGoogle: async () => {},
   saveSession: async () => {},
@@ -38,6 +42,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [studentUser, setStudentUser] = useState<Partial<StudentProfile> | null>(null);
   const [hasLoggedOut, setHasLoggedOut] = useState<boolean>(false);
   const [sessionVersion, setSessionVersion] = useState<number>(0);
+  const [sessionMessage, setSessionMessage] = useState<string | null>(null);
+  const isAuthenticatedRef = useRef<boolean>(false);
+  isAuthenticatedRef.current = isAuthenticated;
+
+  const clearSessionMessage = useCallback(() => {
+    setSessionMessage(null);
+  }, []);
 
   const restoreSession = async (): Promise<boolean> => {
     try {
@@ -89,6 +100,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUserToken(token);
       setStudentUser(profile);
       setHasLoggedOut(false);
+      setSessionMessage(null);
       setSessionVersion((v) => v + 1);
       setIsAuthenticated(true);
       console.log(`[Auth] Session successfully persisted for: ${profile?.fullName || profile?.email || 'Student'}`);
@@ -117,7 +129,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     throw new Error('Failed to retrieve authentication token.');
   };
 
-  const logout = async () => {
+  const performLocalLogout = useCallback(async (expiredMessage: string | null = null) => {
+    resetApiClientState();
+    await storage.clearAllSession();
+    setUserToken(null);
+    setStudentUser(null);
+    setHasLoggedOut(true);
+    setSessionMessage(expiredMessage);
+    setSessionVersion((v) => v + 1);
+    setIsAuthenticated(false);
+  }, []);
+
+  const logout = useCallback(async () => {
     try {
       await fetch('https://learn.kreativaglobal.sch.id/api/auth/logout', {
         method: 'POST',
@@ -126,15 +149,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {
       // Ignore background logout network errors
     }
-    resetApiClientState();
-    await storage.clearAllSession();
-    setUserToken(null);
-    setStudentUser(null);
-    setHasLoggedOut(true);
-    setSessionVersion((v) => v + 1);
-    setIsAuthenticated(false);
+    await performLocalLogout(null);
     console.log('[Auth] User logged out successfully. Session and all caches cleared.');
-  };
+  }, [performLocalLogout]);
+
+  // Register global HTTP 401 handler so expired sessions automatically redirect to Login
+  useEffect(() => {
+    registerUnauthorizedHandler(() => {
+      if (!isAuthenticatedRef.current) return;
+      console.log('[Auth] Detected HTTP 401 while authenticated — forcing clean logout.');
+      void performLocalLogout('Sesi kamu telah berakhir. Silakan login kembali.');
+    });
+    return () => {
+      registerUnauthorizedHandler(null);
+    };
+  }, [performLocalLogout]);
 
   return (
     <AuthContext.Provider
@@ -145,6 +174,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         studentUser,
         hasLoggedOut,
         sessionVersion,
+        sessionMessage,
+        clearSessionMessage,
         setHasLoggedOut,
         loginWithGoogle,
         saveSession,

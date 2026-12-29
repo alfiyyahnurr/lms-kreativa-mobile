@@ -14,6 +14,7 @@ import { api, getAuthEpoch } from '../../services/api';
 import { storage } from '../../services/storage';
 import AppHeader from '../../components/navigation/AppHeader';
 import ErrorState from '../../components/feedback/ErrorState';
+import OfflineBanner from '../../components/feedback/OfflineBanner';
 import EmptyState from '../../components/feedback/EmptyState';
 import { FONTS, SHADOWS, COLORS } from '../../constants/theme';
 import Badge, { BadgeColor } from '../../components/common/Badge';
@@ -266,6 +267,10 @@ export const ExamsScreen: React.FC = () => {
           </View>
           <ViewToggle view={view} onChange={setView} />
         </View>
+
+        {isError && exams.length > 0 ? (
+          <OfflineBanner onRetry={() => fetchExams(true)} />
+        ) : null}
 
         {isLoading && exams.length === 0 ? (
           <View style={styles.loadingWrap}>

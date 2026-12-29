@@ -26,7 +26,15 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showWebView, setShowWebView] = useState(false);
 
-  const { saveSession, loginWithGoogle, hasLoggedOut, setHasLoggedOut } = useAuth();
+  const {
+    saveSession,
+    loginWithGoogle,
+    hasLoggedOut,
+    setHasLoggedOut,
+    sessionMessage,
+    clearSessionMessage,
+  } = useAuth();
+  const displayError = errorMsg || sessionMessage;
 
   // Handles successful authentication from the In-App WebView Bridge
   const handleAuthSuccess = async (userData: any) => {
@@ -96,9 +104,9 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
         </Text>
 
         {/* Error Feedback Message: Frosted glass banner matching Web LMS */}
-        {errorMsg ? (
+        {displayError ? (
           <View style={styles.errorBanner}>
-            <Text style={styles.errorText}>{errorMsg}</Text>
+            <Text style={styles.errorText}>{displayError}</Text>
           </View>
         ) : null}
 
@@ -109,6 +117,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
           onPress={() => {
             console.log('[Auth] Opening Google OAuth sign-in window...');
             setErrorMsg(null);
+            clearSessionMessage();
             setShowWebView(true);
           }}
           disabled={loading}
