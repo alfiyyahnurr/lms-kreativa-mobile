@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -15,7 +15,12 @@ import GoogleIcon from '../../components/common/GoogleIcon';
 import GoogleWebViewModal from '../../components/auth/GoogleWebViewModal';
 import { FONTS } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
-import api from '../../services/api';
+import {
+  configureGoogleSignIn,
+  isNativeGoogleSignInAvailable,
+  signInWithNativeGoogle,
+  signOutNativeGoogle,
+} from '../../services/googleAuth';
 
 interface Props {
   navigation: NativeStackNavigationProp<RootStackParamList, 'Login'>;
@@ -35,6 +40,48 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
     clearSessionMessage,
   } = useAuth();
   const displayError = errorMsg || sessionMessage;
+  const nativeGoogleAvailable = isNativeGoogleSignInAvailable();
+
+  useEffect(() => {
+    if (nativeGoogleAvailable) {
+      configureGoogleSignIn();
+    }
+  }, [nativeGoogleAvailable]);
+
+  const handleSignInPress = async () => {
+    setErrorMsg(null);
+    clearSessionMessage();
+
+    // 1. Production / Preview APK & AAB: Use Native Google Sign-In SDK
+    if (nativeGoogleAvailable) {
+      setLoading(true);
+      try {
+        console.log('[Auth] Starting Native Google Sign-In SDK flow...');
+        const res = await signInWithNativeGoogle({
+          forceAccountPicker: hasLoggedOut || Boolean(displayError),
+        });
+        if (res.cancelled || (!res.idToken && !res.accessToken)) {
+          return;
+        }
+        await loginWithGoogle({
+          idToken: res.idToken,
+          accessToken: res.accessToken,
+        });
+        setHasLoggedOut(false);
+      } catch (err: any) {
+        console.warn('[Auth Error] Native Google Sign-In failed:', err?.message || err);
+        await signOutNativeGoogle();
+        setErrorMsg(err?.message || 'Gagal masuk dengan Google. Silakan coba lagi.');
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
+    // 2. Expo Go / Web fallback: Open In-App WebView OAuth Bridge
+    console.log('[Auth] Native Google SDK unavailable (Expo Go/Web). Opening WebView sign-in...');
+    setShowWebView(true);
+  };
 
   // Handles successful authentication from the In-App WebView Bridge
   const handleAuthSuccess = async (userData: any) => {
@@ -114,12 +161,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
         <TouchableOpacity
           style={[styles.googleButton, loading && styles.googleButtonDisabled]}
           activeOpacity={0.88}
-          onPress={() => {
-            console.log('[Auth] Opening Google OAuth sign-in window...');
-            setErrorMsg(null);
-            clearSessionMessage();
-            setShowWebView(true);
-          }}
+          onPress={handleSignInPress}
           disabled={loading}
           accessibilityLabel="Sign in with Google"
         >

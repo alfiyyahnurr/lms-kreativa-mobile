@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import storage from '../services/storage';
 import { api, setAuthToken, resetApiClientState, registerUnauthorizedHandler } from '../services/api';
+import { signOutNativeGoogle } from '../services/googleAuth';
 import { StudentProfile } from '../types';
 
 export interface AuthContextType {
@@ -130,6 +131,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const performLocalLogout = useCallback(async (expiredMessage: string | null = null) => {
+    await signOutNativeGoogle();
     resetApiClientState();
     await storage.clearAllSession();
     setUserToken(null);
